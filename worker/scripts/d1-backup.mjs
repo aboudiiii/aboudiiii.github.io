@@ -10,7 +10,7 @@
 // 5. records the D1 Time Travel bookmark and a manifest next to the dump
 // The wrangler export output contains a pre-signed download URL, so it is never printed.
 import { mkdirSync, existsSync, writeFileSync, renameSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { runWrangler } from './lib/wrangler-exec.mjs';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertSafeOutputDir, verifyBackupFile, countsQuery, compareCounts, parseBookmark } from './lib/backup-verify.mjs';
@@ -27,9 +27,9 @@ export function parseArgs(argv) {
   return o;
 }
 
+
 export function defaultRun(args) {
-  const r = spawnSync('npx', ['wrangler@4', ...args], { encoding: 'utf8', shell: true, maxBuffer: 1 << 26 });
-  return { code: r.status ?? 1, out: (r.stdout || '') + (r.stderr || '') };
+  return runWrangler(args);
 }
 
 export async function backupMain({ argv, run = defaultRun, now = () => new Date(), cwd = process.cwd(), log = console.log } = {}) {

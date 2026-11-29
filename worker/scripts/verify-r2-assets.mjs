@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { wranglerBin } from './lib/wrangler-exec.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUCKET = 'hayali-shop-files';
@@ -46,7 +47,7 @@ function getObject(key, bin) {
   return new Promise((resolve) => {
     if (!KEY_RE.test(key)) return resolve({ ok: false, error: 'unsafe key' });
     const args = [...bin.args, 'r2', 'object', 'get', `${BUCKET}/${key}`, '--remote', '--pipe'];
-    const child = spawn(bin.cmd, args, { shell: bin.shell, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin.cmd, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let size = 0, head = Buffer.alloc(0);
     child.stdout.on('data', (d) => { if (head.length < 16) head = Buffer.concat([head, d]).subarray(0, 16); size += d.length; });
     child.stderr.on('data', () => {});
@@ -86,8 +87,7 @@ export function summarize(results) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ci = process.argv.indexOf('--concurrency');
   const concurrency = ci > 0 ? Math.max(1, Math.min(12, Number(process.argv[ci + 1]) || 6)) : 6;
-  const wb = process.env.WRANGLER_BIN; // optional: path to wrangler.js for faster start-up than npx
-  const bin = wb ? { cmd: process.execPath, args: [wb], shell: false } : { cmd: 'npx', args: ['wrangler@4'], shell: true };
+  const bin = wranglerBin(); // project-local wrangler run by node, no shell
   console.log(`checking ${expectedObjects().length} expected objects in ${BUCKET} (read-only, concurrency ${concurrency})...`);
   verifyAll({ concurrency, bin }).then((res) => {
     const s = summarize(res);
