@@ -66,6 +66,15 @@ export function checkStagingConfig(tomlText) {
   // Worker
   if (!st.name) errors.push('staging Worker name is not set (it would inherit nothing and collide)');
   else { if (st.name === prod.worker) errors.push('staging Worker name equals the production Worker name'); if (!/staging/i.test(st.name)) errors.push('staging Worker name must contain "staging"'); }
+  // Cloudflare account: staging is pinned to its own account so that credentials of another account cannot deploy it
+  if (!st.account_id) errors.push('[env.staging] account_id is missing: pin staging to the dedicated staging Cloudflare account');
+  else if (PLACEHOLDER.test(String(st.account_id))) pending.push('staging Cloudflare account is not created/pinned yet (account_id placeholder)');
+  else {
+    if (!/^[0-9a-f]{32}$/.test(String(st.account_id))) errors.push('staging account_id is not a 32-character account id');
+    if (cfg.account_id && st.account_id === cfg.account_id) errors.push('staging account_id equals the production account_id');
+    const prodAccount = process.env.HAYALI_PRODUCTION_ACCOUNT_ID;
+    if (prodAccount && st.account_id === prodAccount) errors.push('staging account_id equals the production account id (HAYALI_PRODUCTION_ACCOUNT_ID)');
+  }
   // D1
   if (sd1.length !== 1) errors.push('staging must declare exactly one D1 database');
   else {
@@ -88,8 +97,11 @@ export function checkStagingConfig(tomlText) {
   }
   // vars
   const v = st.vars || {};
+  const prodSub = String(prod.readerUrl || '').replace(/^https:\/\/[^.]+\./, ''); // the production account's workers.dev subdomain
   if (!v.SHOP_READER_URL) errors.push('staging SHOP_READER_URL is missing');
+  else if (PLACEHOLDER.test(String(v.SHOP_READER_URL))) pending.push('staging Worker URL is not known yet (SHOP_READER_URL placeholder; set it once the staging account and its workers.dev subdomain exist)');
   else {
+    if (prodSub && String(v.SHOP_READER_URL).endsWith('.' + prodSub)) errors.push('staging SHOP_READER_URL lives under the PRODUCTION account workers.dev subdomain: staging must use a separate Cloudflare account');
     if (v.SHOP_READER_URL === prod.readerUrl) errors.push('staging SHOP_READER_URL equals the production reader URL');
     if (!/^https:\/\/[a-z0-9.-]+$/.test(v.SHOP_READER_URL)) errors.push('staging SHOP_READER_URL must be an https origin without path');
     if (!/staging/i.test(v.SHOP_READER_URL)) errors.push('staging SHOP_READER_URL must point at the staging Worker');

@@ -86,7 +86,7 @@ Seed accounts (fake ids ≥ 9000000000) exist only for deterministic coupon/bloc
 | ID | Check | Expected | Evidence so far | Staging result |
 |---|---|---|---|---|
 | H1 | `node scripts/staging-preflight.mjs --require-provisioned` | OK | offline preflight OK (placeholders pending) | NOT EXECUTED |
-| H2 | staging D1 id ≠ production id; `d1 list` shows two databases | different | `d1 list` currently shows production only | NOT EXECUTED |
+| H2 | staging runs in a SEPARATE account: `wrangler whoami` (staging token) lists only the staging account; `d1 list` there shows only `hayali-staging`; the staging D1 id ≠ production id | different accounts | `d1 list` in the production account currently shows `hayali` only | NOT EXECUTED |
 | H3 | `wrangler d1 execute DB --env staging … "SELECT value FROM shop_meta WHERE key='environment'"` | `staging` (production has no such row) | seed test | NOT EXECUTED |
 | H4 | staging bucket verify 534/534; production bucket object count/size unchanged (compare with the report: 534 objects, 54,394,890 bytes) | unchanged | production verify earlier | NOT EXECUTED |
 | H5 | `secret list --env staging` has none of `TG_TOKEN, TG_CHANNEL, TG_OWNER_ID, TG_WEBHOOK_SECRET, BREVO_API_KEY, MAIL_FROM` | absent | n/a | NOT EXECUTED |

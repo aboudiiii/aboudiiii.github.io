@@ -1,108 +1,125 @@
 # Staging setup guide
 
-**Status: nothing below has been executed.** Every command that creates, writes or deploys something needs your explicit approval first. Run commands from `worker/` in PowerShell. Replace nothing inside `<…>` with a real secret in chat, in Git or in a log: secrets are typed only at wrangler's hidden prompt.
+**Status: nothing below has been executed.** Every command that creates, writes or deploys something needs your explicit approval first. Architecture decision (see `STAGING_ARCHITECTURE.md` §4): **staging lives in its own, separate Cloudflare account.** Run commands from `worker/` in PowerShell. Never put a token or secret in chat, Git or a log: secrets are typed only at wrangler's hidden prompt.
 
 ## 0. Safety rules for the whole procedure
-- Staging commands always carry `--env staging` (or an explicit staging name). If a command would mention `hayali`, `hayali-shop-files` or `hayali-reviews` without `-staging`, stop.
+- Staging commands carry `--env staging` (or an explicit `-staging` name). If a command would mention `hayali`, `hayali-shop-files` or `hayali-reviews` without `-staging`, stop.
 - Run `node scripts/staging-preflight.mjs` before every stage; it must print `PREFLIGHT OK`.
 - Never set `TG_TOKEN`, `TG_CHANNEL`, `TG_OWNER_ID`, `TG_WEBHOOK_SECRET`, `BREVO_API_KEY` or `MAIL_FROM` in staging.
-- The production bot, the Termux process, the production Worker and the website are not touched at any step.
+- The production bot, the Termux process, the production Worker, the production account and the website are not touched at any step.
+- **This machine's wrangler OAuth login is the PRODUCTION account.** Commands that take the account from the credentials (`d1 create`, `r2 bucket create`) would create resources there. Before any create command, run the checks in step 3.
 
-## 1. Create the Telegram test bot (you, in Telegram)
-1. Open `@BotFather`, send `/newbot`, choose a name such as `Hayali Staging Test` and a username ending in `bot` that is **not** SmartZaki_Bot. Keep the token in your password manager; do not paste it anywhere except the hidden `wrangler secret put` prompt.
-2. Create or pick a **separate Telegram account** for the test owner (second phone/number or a test account). Get its numeric id (for example by messaging `@userinfobot` from that account). This is `SHOP_OWNER_ID` for staging.
-3. Optionally set the bot's menu/description in BotFather; do not enable payments.
-4. Put the bot **username** (without `@`) into `wrangler.toml` → `[env.staging.vars] SHOP_BOT_USERNAME`.
+## 1. Provisioning order (each step needs a resource from the previous one)
+1 account → 2 API token → 3 credential check → 4 D1 → 5 R2 → 6 pin `account_id`, then migrate + seed + assets → 7 test bot → 8 deploy Worker (fails closed without secrets) → 9 secrets → 10 webhook → 11 GitHub environment → 12 tests.
+Do not create a later resource before the earlier one has been validated.
 
-## 2. Create the staging resources (needs your approval — each creates something in Cloudflare)
+## 2. Create the staging Cloudflare account and token (you, in the dashboard — approval needed)
+1. Sign up a **new** Cloudflare account (a different e-mail/organisation name from production, e.g. "Hayali Staging"). Do not add it as a member of the production account or vice-versa.
+2. Choose the account's `workers.dev` subdomain when prompted (Workers & Pages). Note the final URL pattern `https://hayali-reviews-staging.<staging-subdomain>.workers.dev`.
+3. Create an **account API token** in the staging account (expiry date set), starting from the "Edit Cloudflare Workers" template and adding **D1 Edit** and **Workers R2 Storage Edit** (the dashboard may label them "Write"). No zone, DNS or routes permissions. Store it in your password manager only.
+4. Check R2 availability for the new account (R2 may ask for a payment method on a new account — confirm before relying on it).
+
+## 3. Credential check (mandatory before any create command)
+```powershell
+$env:CLOUDFLARE_API_TOKEN  = Read-Host "staging token"      # paste the STAGING token at the prompt; do not log it
+$env:CLOUDFLARE_ACCOUNT_ID = "<staging account id>"          # 32 hex characters, from the staging dashboard
+node node_modules/wrangler/bin/wrangler.js whoami
+```
+`whoami` must list **only the staging account**. If it shows the production account name, **stop** (close the shell and start again). Keep these variables only in this shell session; never in Git or the PowerShell profile. Optionally `$env:HAYALI_PRODUCTION_ACCOUNT_ID="<production id>"` so the preflight can reject a staging `account_id` equal to it.
+
+## 4. Create the staging D1 database (approval needed)
 ```powershell
 node scripts/staging-preflight.mjs
 node node_modules/wrangler/bin/wrangler.js d1 create hayali-staging
+node node_modules/wrangler/bin/wrangler.js d1 list        # validation: shows hayali-staging only (a fresh account has no production database)
 ```
-Copy the printed `database_id` into `wrangler.toml` → `[[env.staging.d1_databases]] database_id`, then:
+Copy the printed `database_id` into `wrangler.toml` → `[[env.staging.d1_databases]] database_id`.
+
+## 5. Create the staging R2 bucket (approval needed)
 ```powershell
 node node_modules/wrangler/bin/wrangler.js r2 bucket create hayali-shop-files-staging
-node scripts/staging-preflight.mjs --require-provisioned
+node node_modules/wrangler/bin/wrangler.js r2 bucket list  # validation: hayali-shop-files-staging only
 ```
-The last command must say `PREFLIGHT OK` (it fails while placeholders remain, and fails if any staging value equals a production value).
+The bucket stays private (no public access, no custom domain).
 
-## 3. Initialise the staging database (staging only)
+## 6. Pin the account, then initialise data (staging only)
+Edit `wrangler.toml` → `[env.staging] account_id` = the staging account id, and `SHOP_READER_URL` = the staging Worker URL from step 2 (it must contain `staging` and must **not** end with the production account's `workers.dev` subdomain). Then:
 ```powershell
+node scripts/staging-preflight.mjs                           # remaining PENDING: bot username only
 node node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --env staging --remote
 node node_modules/wrangler/bin/wrangler.js d1 execute DB --env staging --remote --file staging/seed.sql
+node scripts/staging-assets.mjs --upload                      # dry run: lists 534 objects
+node scripts/staging-assets.mjs --upload --execute            # tiny synthetic objects, staging bucket only
+node scripts/verify-r2-assets.mjs --bucket hayali-shop-files-staging   # read-only: expect 534/534 OK
 ```
-Expected: migrations 0001–0011 applied, 16 products, 7 countries, 5 test coupons (`STG-VALID10`, `STG-LAST1`, `STG-FULL`, `STG-EXPIRED`, `STG-OFF`), 4 synthetic accounts, marker `shop_meta('environment')='staging'`. Alternative, one migration at a time with the same safeguards as production (sha256, bookmark, next-pending order) **plus** an explicit staging mode:
+Expected after migrations and seed: migrations 0001–0011 applied, 16 products, 7 countries, 5 test coupons (`STG-VALID10`, `STG-LAST1`, `STG-FULL`, `STG-EXPIRED`, `STG-OFF`), 4 synthetic accounts, marker `shop_meta('environment')='staging'`.
+One-migration-at-a-time alternative with the production safeguards (sha256, bookmark, next-pending order) plus staging confirmation:
 ```powershell
 node scripts/d1-migrate-one.mjs --env staging --db hayali-staging --confirm-staging "MIGRATE STAGING hayali-staging" --file <migration> --sha256 <sha> --bookmark <bookmark> --confirm "APPLY <migration>"          # dry run
 node scripts/d1-migrate-one.mjs ... --execute
 ```
-Without `--env staging` the tool still only accepts the production database `hayali`; with `--env staging` it only accepts `hayali-staging` from `[env.staging]` (placeholder, production id, name mismatch, missing confirmation, or a production bucket all abort before any wrangler call). In staging mode migration 0010 is gated by the **staging** bucket check.
+Without `--env staging` that tool accepts only the production database; with it, only `hayali-staging` from `[env.staging]`.
 
-## 4. Upload the synthetic assets (staging bucket only)
-```powershell
-node scripts/staging-assets.mjs --upload            # dry run: lists 534 objects, uploads nothing
-node scripts/staging-assets.mjs --upload --execute  # uploads 534 tiny synthetic objects to hayali-shop-files-staging
-node scripts/verify-r2-assets.mjs --bucket hayali-shop-files-staging   # read-only: expect 534/534 OK
-```
-The files are watermarked stand-ins ("STAGING TEST FILE"), real 1×1 WebP pages and minimal covers; keys equal production's so the code paths are identical. No production object is read, copied or changed.
+## 7. Create the Telegram test bot (you, in Telegram)
+1. `@BotFather` → `/newbot`, a username ending in `bot` that is **not** SmartZaki_Bot. Keep the token in your password manager.
+2. Use a **separate Telegram account** as test owner; get its numeric id (for example from `@userinfobot`). That is staging `SHOP_OWNER_ID`.
+3. Put the bot username (without `@`) into `wrangler.toml` → `[env.staging.vars] SHOP_BOT_USERNAME`. Do not enable payments.
 
-## 5. Staging secrets (hidden prompts; values never shown)
+## 8. Deploy the staging Worker (approval needed) — it fails closed without secrets
 ```powershell
-node node_modules/wrangler/bin/wrangler.js secret put SHOP_TG_TOKEN --env staging              # test bot token
-node node_modules/wrangler/bin/wrangler.js secret put SHOP_TG_WEBHOOK_SECRET --env staging      # NEW random 32+ chars [A-Za-z0-9_-]
-node node_modules/wrangler/bin/wrangler.js secret put SHOP_OWNER_ID --env staging               # test owner numeric id
-node node_modules/wrangler/bin/wrangler.js secret put SHOP_PAYMENT_INSTRUCTIONS --env staging   # e.g. "TEST ONLY - do not pay"
-node node_modules/wrangler/bin/wrangler.js secret put RATE_SALT --env staging                   # NEW random
-node node_modules/wrangler/bin/wrangler.js secret put BOT_API_KEY --env staging                 # NEW random
-node node_modules/wrangler/bin/wrangler.js secret list --env staging                            # names only; must show exactly these six
-```
-Generate random values locally without printing them to a shared log, e.g. `[Convert]::ToBase64String((1..32 | % {Get-Random -Max 256})) -replace '[+/=]','x'` and paste only into the prompt.
-
-## 6. Deploy the staging Worker (needs your approval)
-```powershell
-node scripts/staging-preflight.mjs --require-provisioned
+node scripts/staging-preflight.mjs --require-provisioned     # must say PREFLIGHT OK
 npm test
 node node_modules/wrangler/bin/wrangler.js deploy --env staging --dry-run --outdir "$env:TEMP\staging-build"
 node node_modules/wrangler/bin/wrangler.js deploy --env staging
 ```
-Health (read-only): `GET <staging url>/api/stats` → 200, `GET <staging url>/reader` → 200, `POST <staging url>/shop-tg/x` → 403/404/503.
-Alternatively use the GitHub workflow **Staging (isolated test environment)** (section 9).
+Without secrets the shop endpoints answer 503 "not configured" (covered by tests). Health (read-only): `GET <staging url>/api/stats`, `GET <staging url>/reader` (200); `POST <staging url>/shop-tg/x` → 403/404/503. A plain `wrangler deploy` without `--env` prints a "multiple environments" warning and targets the top-level (production) configuration — never use it for staging.
 
-## 7. Register the TEST bot webhook (needs your approval)
-Open once in a browser: `https://hayali-reviews-staging.<account-subdomain>.workers.dev/setup-shop/<SHOP_TG_WEBHOOK_SECRET>`. It registers the webhook for the bot whose token is in the **staging** secret store only. The production bot is a different token; its Termux polling is unaffected. Confirm with the test bot: `/start`.
+## 9. Staging secrets (hidden prompts; values never shown)
+```powershell
+node node_modules/wrangler/bin/wrangler.js secret put SHOP_TG_TOKEN --env staging              # test bot token
+node node_modules/wrangler/bin/wrangler.js secret put SHOP_TG_WEBHOOK_SECRET --env staging      # NEW random 32+ chars [A-Za-z0-9_-]
+node node_modules/wrangler/bin/wrangler.js secret put SHOP_OWNER_ID --env staging               # test owner numeric id
+node node_modules/wrangler/bin/wrangler.js secret put SHOP_PAYMENT_INSTRUCTIONS --env staging   # "TEST ONLY - do not pay"
+node node_modules/wrangler/bin/wrangler.js secret put RATE_SALT --env staging                   # NEW random
+node node_modules/wrangler/bin/wrangler.js secret put BOT_API_KEY --env staging                 # NEW random
+node node_modules/wrangler/bin/wrangler.js secret list --env staging                            # names only: exactly these six
+```
+Generate random values locally without echoing them, for example `[Convert]::ToBase64String((1..32 | % {Get-Random -Max 256})) -replace '[+/=]','x'`, and paste only into the prompt.
 
-## 8. Website integration (local preview, nothing published)
+## 10. Register the TEST bot webhook (approval needed)
+Open once in a browser: `https://hayali-reviews-staging.<staging-subdomain>.workers.dev/setup-shop/<SHOP_TG_WEBHOOK_SECRET>`. It registers the webhook for the bot whose token is in the **staging** secret store only. The production bot has a different token; its Termux polling is unaffected. Confirm with `/start` on the test bot.
+
+## 11. GitHub environment (you, repository settings — approval needed)
+1. Settings → Environments → `staging` (Required reviewers optional).
+2. Environment secrets `STAGING_CLOUDFLARE_API_TOKEN`, `STAGING_CLOUDFLARE_ACCOUNT_ID` (the staging account's token and id); variable `STAGING_WORKER_URL`.
+3. Run **Actions → Staging (isolated test environment)**: with `deploy` unticked it only tests and runs the preflight; to deploy tick `deploy` and type `DEPLOY STAGING`.
+
+## 12. Website integration (local preview, nothing published)
 ```powershell
 $p = Join-Path $env:TEMP 'hayali-site-staging'; Copy-Item .. $p -Recurse -Exclude node_modules,.git
-# edit $p\assets\config.js: set window.HAYALI_API to the staging Worker URL (never edit the repository copy)
+# edit $p\assets\config.js: window.HAYALI_API = the staging Worker URL (never edit the repository copy)
 cd $p; python -m http.server 8080
 ```
-Open `http://localhost:8080`. The staging Worker allows only the `localhost:8080` origins (`ALLOWED_ORIGINS`). The site's strict CSP already allows `https://*.workers.dev`. Delete the temporary folder afterwards.
+Open `http://localhost:8080`; the staging Worker allows only the local origins. Delete the temporary folder afterwards.
 
-## 9. GitHub (you, in the repository settings — not done automatically)
-1. Settings → Environments → New environment `staging` (add Required reviewers if you want an approval step).
-2. Environment secrets: `STAGING_CLOUDFLARE_API_TOKEN`, `STAGING_CLOUDFLARE_ACCOUNT_ID` (a token dedicated to staging; ideally from a separate Cloudflare account — see the architecture document). Environment variable: `STAGING_WORKER_URL` (https URL of the staging Worker).
-3. Run **Actions → Staging (isolated test environment)**: with `deploy` unticked it only runs tests and the preflight; to deploy tick `deploy` and type `DEPLOY STAGING`.
-
-## 10. Staging deployment checklist
-- [ ] Test bot created; owner test account id known; token stored only in a password manager.
-- [ ] `staging-preflight --require-provisioned` → OK; `npm test` → all pass.
-- [ ] D1 migrated + seeded (counts as in section 3).
-- [ ] R2 staging verify → 534/534.
+## 13. Staging deployment checklist
+- [ ] Separate staging account exists; `whoami` shows only it; token has an expiry and only the permissions in `STAGING_ARCHITECTURE.md` §4.3.
+- [ ] `staging-preflight --require-provisioned` → OK (no PENDING); `npm test` → all pass.
+- [ ] D1 migrated + seeded; R2 staging verify 534/534.
 - [ ] `secret list --env staging` shows exactly six names; none of the forbidden six.
-- [ ] Dry run bindings show `hayali-staging` and `hayali-shop-files-staging`; no schedule.
+- [ ] Dry run bindings show `hayali-staging` / `hayali-shop-files-staging`; no schedule.
 - [ ] Deployed; health checks pass; webhook registered with the test token.
-- [ ] Execute `STAGING_TEST_PLAN.md` and record results.
-- [ ] Production bot still answers customers (send a message from a normal account; do not stop Termux).
+- [ ] `STAGING_TEST_PLAN.md` executed and results recorded.
+- [ ] Production bot still answers customers (send a normal message; do not stop Termux).
 
-## 11. Cleanup (when testing is finished — each step deletes staging resources only)
+## 14. Cleanup (staging resources only)
+Close the staging shell (clears the token variables), then, with `whoami` showing the staging account:
 ```powershell
-node node_modules/wrangler/bin/wrangler.js delete --env staging                       # removes the staging Worker and its secrets
-node node_modules/wrangler/bin/wrangler.js d1 delete hayali-staging                  # asks for confirmation; staging database only
-node node_modules/wrangler/bin/wrangler.js r2 object delete hayali-shop-files-staging/<key>   # or empty via dashboard, then:
-node node_modules/wrangler/bin/wrangler.js r2 bucket delete hayali-shop-files-staging
+node node_modules/wrangler/bin/wrangler.js delete --env staging
+node node_modules/wrangler/bin/wrangler.js d1 delete hayali-staging
+node node_modules/wrangler/bin/wrangler.js r2 bucket delete hayali-shop-files-staging   # empty it first
 ```
-Also: BotFather `/deletebot` (or `/revoke`) for the test bot, delete the GitHub `staging` environment secrets, remove the temporary site copy. Before running any delete, check the name ends in `-staging`; the production names are never used in this guide.
+Then revoke the API token, delete the GitHub `staging` environment secrets, BotFather `/deletebot` for the test bot, remove the temporary site copy; optionally close the staging account. Because staging is a separate account, deleting it removes everything at once.
 
-## 12. Exact next command (nothing created yet)
-`node scripts/staging-preflight.mjs` (read-only), then, **after your approval**, `node node_modules/wrangler/bin/wrangler.js d1 create hayali-staging`.
+## 15. Exact next command (nothing created yet)
+Nothing can be created before the staging account and token exist (steps 2–3, done by you). The first Cloudflare resource created after approval is the staging **D1 database** (step 4): `node node_modules/wrangler/bin/wrangler.js d1 create hayali-staging`, run only after `whoami` shows the staging account.

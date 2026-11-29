@@ -41,6 +41,8 @@ test('the real configuration passes the preflight; unprovisioned resources are r
   assert.deepEqual(r.errors, []);
   assert.ok(r.pending.some((p) => /D1 database is not created/.test(p)));
   assert.ok(r.pending.some((p) => /bot username/.test(p)));
+  assert.ok(r.pending.some((p) => /staging Cloudflare account is not created/.test(p)));
+  assert.ok(r.pending.some((p) => /Worker URL is not known/.test(p)));
   assert.equal(preflight({ tomlText: TOML, workflowText: WF }).ok, true);
   assert.equal(preflight({ tomlText: TOML, workflowText: WF, requireProvisioned: true }).ok, false, 'deploy path refuses placeholders');
   assert.deepEqual([r.staging.worker, r.staging.dbName, r.staging.bucket], ['hayali-reviews-staging', 'hayali-staging', 'hayali-shop-files-staging']);
@@ -52,7 +54,10 @@ test('preflight rejects every way staging could touch production', () => {
     ['database_name = "hayali-staging"', 'database_name = "' + PROD_DB_NAME + '"', /database name equals production/],
     ['database_id = "REPLACE_WITH_STAGING_D1_ID"', 'database_id = "' + prod.dbId + '"', /PRODUCTION database id/],
     ['bucket_name = "hayali-shop-files-staging"', 'bucket_name = "' + PROD_BUCKET + '"', /bucket equals the production/],
-    ['SHOP_READER_URL = "https://hayali-reviews-staging.abdillhalhayali2005.workers.dev"', 'SHOP_READER_URL = "' + prod.readerUrl + '"', /reader URL/],
+    ['SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "' + prod.readerUrl + '"', /reader URL/],
+    ['SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "https://hayali-reviews-staging.' + String(prod.readerUrl).replace(/^https:\/\/[^.]+\./, '') + '"', /PRODUCTION account workers\.dev subdomain/],
+    ['account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', 'account_id = "not-an-account"', /32-character account id/],
+    ['account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', '', /account_id is missing/],
     ['SHOP_BOT_USERNAME = "REPLACE_WITH_STAGING_TEST_BOT_USERNAME"', 'SHOP_BOT_USERNAME = "' + prod.bot + '"', /production bot/],
     ['ALLOWED_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080"', 'ALLOWED_ORIGINS = "https://aboudiiii.github.io"', /production website origin/],
     ['SITE_URL = "http://localhost:8080"', 'SITE_URL = "https://aboudiiii.github.io"', /production site/],
@@ -242,4 +247,20 @@ test('production configuration is untouched by staging: top-level bindings, cron
   const first = /database_id\s*=\s*"([0-9a-f-]{36})"/.exec(TOML)[1];
   assert.equal(first, prod.dbId, 'the first database_id in the file (used by the migration tool) is production');
   assert.ok(!existsSync(join(W, '.dev.vars')), 'no local secrets file in the repository');
+});
+
+test('account pin: a provisioned staging configuration passes only with a 32-hex staging account id different from production', () => {
+  const ACC = 'a'.repeat(32), PROD_ACC = 'b'.repeat(32);
+  const provisioned = TOML.replace('account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', `account_id = "${ACC}"`).replace('SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "https://hayali-reviews-staging.example-staging-account.workers.dev"');
+  const r = checkStagingConfig(provisioned);
+  assert.deepEqual(r.errors, []);
+  assert.ok(!r.pending.some((p) => /account is not created|Worker URL is not known/.test(p)), 'account and URL are no longer pending');
+  const old = process.env.HAYALI_PRODUCTION_ACCOUNT_ID;
+  try {
+    process.env.HAYALI_PRODUCTION_ACCOUNT_ID = ACC; // the staging id equals the production id given by the operator
+    assert.ok(checkStagingConfig(provisioned).errors.some((e) => /equals the production account id/.test(e)));
+    process.env.HAYALI_PRODUCTION_ACCOUNT_ID = PROD_ACC;
+    assert.deepEqual(checkStagingConfig(provisioned).errors, []);
+  } finally { if (old === undefined) delete process.env.HAYALI_PRODUCTION_ACCOUNT_ID; else process.env.HAYALI_PRODUCTION_ACCOUNT_ID = old; }
+  assert.ok(checkStagingConfig(provisioned.replace(`account_id = "${ACC}"`, 'account_id = "' + ACC.slice(1) + '"')).errors.some((e) => /32-character/.test(e)));
 });

@@ -2,13 +2,21 @@
 
 Tick each box only after observing the result. "Local" = verified by files/tests in this repository; "Live" = must be verified on the real staging resources after approval.
 
+## 0. Cloudflare account isolation (decision A: separate staging account)
+- [x] Local — decision and evidence recorded in `STAGING_ARCHITECTURE.md` §4: tokens support product-level and, where available, resource-level scopes; D1 per-database scoping is not documented; R2 bucket scoping is S3-API only; creating a Worker needs product-level Admin → a narrowly scoped token in the production account cannot be proven narrow.
+- [x] Local — `[env.staging] account_id` is pinned (placeholder until the account exists); preflight requires a 32-hex id, rejects an id equal to production's (`HAYALI_PRODUCTION_ACCOUNT_ID`) and rejects a staging URL under the production `workers.dev` subdomain (test-covered).
+- [ ] Live — the staging account is a different account from production, with no shared membership/token.
+- [ ] Live — `wrangler whoami` shows **only the staging account** before every create command (this machine's OAuth login is the production account).
+- [ ] Live — the staging API token: account = staging, expiry set, permissions limited to Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit (+ wrangler's basic account/user read); no zone/DNS/routes; stored only in the password manager and the GitHub `staging` environment.
+- [ ] Live — the production Cloudflare tokens/secrets are never used for staging and the staging token is never added to a production GitHub environment.
+
 ## 1. Resource isolation
 - [x] Local — staging Worker, D1, R2 are declared only inside `[env.staging]`; wrangler does not inherit bindings/vars/triggers; dry run prints distinct resources (`hayali-staging`, `hayali-shop-files-staging`) and no schedule.
 - [x] Local — preflight fails on a reused Worker name, DB name/id, bucket, reader URL, bot username, production origin, cron triggers, or a secret defined as a var (`test/staging.test.mjs`, mutation-checked).
 - [x] Local — guards in `staging-assets.mjs`, `verify-r2-assets.mjs --bucket`, `staging-preflight.mjs --print-commands` reject production names/ids; `d1-migrate-one.mjs` is environment-aware (production mode = `hayali` only; `--env staging` = staging DB only with explicit confirmation; cross-environment names/ids refused before any wrangler call).
 - [x] Local — staging workflow policy: environment `staging`, only `STAGING_*` secrets, `--env staging` on every wrangler call, no production gate, manual trigger only, inputs never interpolated in shell.
 - [ ] Live — `d1 list` / `r2 bucket list` show the staging resources as separate entries; ids differ from production.
-- [ ] Live — **account-level risk acknowledged**: API tokens are account-wide. Prefer a separate Cloudflare account for staging, otherwise a dedicated staging token stored only in the GitHub `staging` environment and never used on production resources.
+- [x] Account-level risk resolved by decision A (separate account); the same-account option is documented as rejected in `STAGING_ARCHITECTURE.md` §4.2.
 
 ## 2. Secrets
 - [x] Local — no secret value in Git (existing policy test scans Worker, scripts, workflows, docs; wrangler.toml defines no secrets).
