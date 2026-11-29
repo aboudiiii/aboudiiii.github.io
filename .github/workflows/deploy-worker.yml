@@ -1,31 +1,52 @@
-name: Deploy worker
-# Manual: Actions tab -> "Deploy worker" -> Run workflow. Needs the repo secrets listed in worker/README.ar.md.
+name: Deploy worker (code only)
+# Manual and approval-gated. This workflow ONLY deploys the Worker code.
+# It never applies migrations, never writes secrets, never touches R2 and never exports or uploads database backups.
+#   migrations -> d1-migrate.yml (one migration per run)
+#   secrets    -> worker-secrets.yml (or locally: npx wrangler secret put NAME)
+#   backups    -> LOCAL only: node worker/scripts/d1-backup.mjs --out <folder outside the repository>
+#                 (this repository is public; a database backup holds customer data and must never be uploaded)
+# BEFORE THE FIRST RUN create the environment with Required reviewers: GitHub auto-creates a missing environment
+# WITHOUT reviewers, which would silently remove the approval gate. The first step below refuses to run unless the
+# environment holds the PRODUCTION_GATE secret you add deliberately (see worker/README.ar.md, "بوابة الإنتاج").
+# Store CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID as ENVIRONMENT secrets of "production-worker" (not repository secrets).
 on:
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY to confirm a production deployment'
+        required: true
 permissions:
   contents: read
+concurrency:
+  group: production-worker
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production-worker
     defaults:
       run:
         working-directory: worker
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
-      SHOP_TG_TOKEN: ${{ secrets.SHOP_TG_TOKEN }}
-      SHOP_TG_WEBHOOK_SECRET: ${{ secrets.SHOP_TG_WEBHOOK_SECRET }}
-      SHOP_OWNER_ID: ${{ secrets.SHOP_OWNER_ID }}
-      SHOP_PAYMENT_INSTRUCTIONS: ${{ secrets.SHOP_PAYMENT_INSTRUCTIONS }}
-      SHOP_BOT_USERNAME: ${{ secrets.SHOP_BOT_USERNAME }}
+      CONFIRM: ${{ inputs.confirm }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate required deployment secrets
+      - name: Verify the production gate
+        working-directory: .
+        env:
+          GATE: ${{ secrets.PRODUCTION_GATE }}
+          EXPECTED: production-worker:approvals-enabled
         run: |
-          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_D1_DATABASE_ID SHOP_TG_TOKEN SHOP_TG_WEBHOOK_SECRET SHOP_OWNER_ID SHOP_PAYMENT_INSTRUCTIONS SHOP_BOT_USERNAME; do
-            if [ -z "${!n}" ]; then echo "::error::Missing required GitHub Actions secret: $n"; exit 1; fi
-          done
+          set -eu
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then echo "::error::Production workflows run only from main."; exit 1; fi
+          if [ "${GATE:-}" != "$EXPECTED" ]; then
+            echo "::error::The GitHub environment is missing or was not set up deliberately (secret PRODUCTION_GATE absent or wrong). Create it with Required reviewers and main-only deployment branches, then add PRODUCTION_GATE. See worker/README.ar.md."
+            exit 1
+          fi
+      - name: Check confirmation
+        working-directory: .
+        run: |
+          if [ "$CONFIRM" != "DEPLOY" ]; then echo "::error::Type DEPLOY to confirm."; exit 1; fi
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,48 +54,22 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Tests
         run: npm test
-      - name: Validate and pin the existing production D1 database
-        run: |
-          if ! [[ "$CLOUDFLARE_D1_DATABASE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
-            echo "::error::CLOUDFLARE_D1_DATABASE_ID must be the existing hayali D1 UUID."
-            exit 1
-          fi
-          sed -i "s/PUT_D1_ID_HERE/$CLOUDFLARE_D1_DATABASE_ID/" wrangler.toml
-          ! grep -q "PUT_D1_ID_HERE" wrangler.toml
-      - name: Ensure private ShopBot R2 bucket exists
-        run: |
-          if ! npx wrangler@4 r2 bucket list --json | jq -e '.[] | select(.name=="hayali-shop-files")' >/dev/null; then
-            npx wrangler@4 r2 bucket create hayali-shop-files
-          fi
-      - name: Back up existing D1 before migrations
-        run: npx wrangler@4 d1 export hayali --remote --output=/tmp/hayali-before-shopbot-migrations.sql
-      - name: Store D1 backup artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: hayali-d1-pre-shopbot-backup
-          path: /tmp/hayali-before-shopbot-migrations.sql
-          retention-days: 14
-      - name: Apply migrations
-        run: npx wrangler@4 d1 migrations apply hayali --remote
-      - name: Deploy
-        run: npx wrangler@4 deploy
-      - name: Secrets
+      - name: Require a fully migrated live database
         env:
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
-          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
-          TG_OWNER_ID: ${{ secrets.TG_OWNER_ID }}
-          TG_WEBHOOK_SECRET: ${{ secrets.TG_WEBHOOK_SECRET }}
-          RATE_SALT: ${{ secrets.RATE_SALT }}
-          BOT_API_KEY: ${{ secrets.BOT_API_KEY }}
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
-          MAIL_FROM: ${{ secrets.MAIL_FROM }}
-          SHOP_TG_TOKEN: ${{ secrets.SHOP_TG_TOKEN }}
-          SHOP_TG_WEBHOOK_SECRET: ${{ secrets.SHOP_TG_WEBHOOK_SECRET }}
-          SHOP_OWNER_ID: ${{ secrets.SHOP_OWNER_ID }}
-          SHOP_PAYMENT_INSTRUCTIONS: ${{ secrets.SHOP_PAYMENT_INSTRUCTIONS }}
-          SHOP_BOT_USERNAME: ${{ secrets.SHOP_BOT_USERNAME }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          for n in TG_TOKEN TG_CHANNEL TG_OWNER_ID TG_WEBHOOK_SECRET RATE_SALT BOT_API_KEY BREVO_API_KEY MAIL_FROM SHOP_TG_TOKEN SHOP_TG_WEBHOOK_SECRET SHOP_OWNER_ID SHOP_PAYMENT_INSTRUCTIONS SHOP_BOT_USERNAME; do
-            v="${!n}"
-            if [ -n "$v" ]; then printf '%s' "$v" | npx wrangler@4 secret put "$n"; else echo "skip $n (empty)"; fi
-          done
+          npx wrangler@4 d1 migrations list hayali --remote | tee /tmp/migrations.txt
+          if ! grep -q "No migrations to apply" /tmp/migrations.txt; then
+            echo "::error::The live database has pending migrations. Apply them first with d1-migrate.yml."; exit 1
+          fi
+      - name: Dry run (bindings and bundle size)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler@4 deploy --dry-run --outdir /tmp/worker-build
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler@4 deploy

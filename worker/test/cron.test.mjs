@@ -37,10 +37,10 @@ test('cron on the CURRENT production schema (0001-0003 only): never throws, lega
   try {
     for (const [cron, hour] of CRONS) {
       await runCron(env, cron, hour); // an unhandled error here fails the test
-      const shopLogs = cap.take().filter((l) => /^shop_(purge|expire)_failed/.test(l));
+      const shopLogs = cap.take().filter((l) => /^shop_(purge|expire|sync)_failed/.test(l));
       if (hour === 5) {
-        assert.equal(shopLogs.length, 2, 'only the 05:00 cron attempts shop housekeeping, and its failure is logged, not thrown');
-        assert.ok(shopLogs.some((l) => /shop_purge_failed/.test(l)) && shopLogs.some((l) => /shop_expire_failed/.test(l)));
+        assert.equal(shopLogs.length, 3, 'only the 05:00 cron attempts shop housekeeping, and its failure is logged, not thrown');
+        assert.ok(shopLogs.some((l) => /shop_purge_failed/.test(l)) && shopLogs.some((l) => /shop_expire_failed/.test(l)) && shopLogs.some((l) => /shop_sync_failed/.test(l)));
       } else {
         assert.equal(shopLogs.length, 0, `cron ${cron} must not touch shop tables`);
       }
@@ -78,15 +78,20 @@ test('cron after the shop migrations: housekeeping runs only at 05:00 UTC and re
   db.prepare('INSERT INTO shop_reader_sessions(session_hash,telegram_id,order_id,product_key,expires_at,created_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('old', '7001', 1, 'y', now - 2 * DAY, now - 3 * DAY, now - 3 * DAY);
   db.prepare('INSERT INTO shop_webhook_updates(update_id,processed_at) VALUES(?,?)').run(1, now - 8 * DAY);
 
+  await seedOrder(env, { id: 3, user: 7003, items: ['i'], status: 'approved', total: 700 });
+  db.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) VALUES(3,?,700)').run('i');
   await runCron(env, '0 11 * * *', 11);
   await runCron(env, '0 17 * * *', 17);
+  assert.equal(rows(env, "SELECT * FROM orders WHERE code='shop-3'").length, 0, 'not mirrored by the 11:00 / 17:00 crons');
   assert.equal(one(env, 'SELECT status s FROM shop_orders WHERE id=1').s, 'pending', 'not touched by the 11:00 / 17:00 crons');
   assert.equal(rows(env, 'SELECT * FROM shop_reader_sessions').length, 1);
   assert.equal(rows(env, 'SELECT * FROM shop_webhook_updates').length, 1);
 
   await runCron(env, '0 5 * * *', 5);
-  assert.deepEqual(rows(env, 'SELECT id,status FROM shop_orders ORDER BY id').map((r) => [r.id, r.status]), [[1, 'cancelled'], [2, 'pending']]);
+  assert.deepEqual(rows(env, 'SELECT id,status FROM shop_orders ORDER BY id').map((r) => [r.id, r.status]), [[1, 'cancelled'], [2, 'pending'], [3, 'approved']]);
   assert.equal(rows(env, 'SELECT * FROM shop_reader_sessions').length, 0);
   assert.equal(rows(env, 'SELECT * FROM shop_webhook_updates').length, 0);
-  await seedUser(env, 7003); // sanity: the database is still fully usable afterwards
+  assert.equal(rows(env, "SELECT * FROM orders WHERE code='shop-3'").length, 1, 'the 05:00 cron mirrors approved shop orders to the website');
+  assert.equal(rows(env, "SELECT * FROM order_items WHERE code='shop-3'").length, 1);
+  await seedUser(env, 7004); // sanity: the database is still fully usable afterwards
 });

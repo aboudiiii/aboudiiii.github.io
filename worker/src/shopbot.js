@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { safeEqual } from './util.js';
+import { mirrorShopOrder } from './shoplink.js';
 
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -274,7 +275,8 @@ async function deliver(env, orderId, adminId) {
         if(!/^https:\/\//.test(String(env.SHOP_READER_URL||'')) || !Number.isInteger(p.reader_page_count) || p.reader_page_count<1) throw new Error('reader_not_ready:'+id);
         // Never send a reader link that would open an empty book: first and last page must exist in private R2.
         for(const n of new Set([1,p.reader_page_count])) {
-          if(!(await env.SHOP_FILES.head('reader-pages/'+id+'/'+n+'.webp'))) throw new Error('reader_pages_missing:'+id);
+          const page=await env.SHOP_FILES.head('reader-pages/'+id+'/'+n+'.webp');
+          if(!page||page.size===0) throw new Error('reader_pages_missing:'+id);
         }
         const deliveryKey=id+':reader-link';
         const prior=await env.DB.prepare("SELECT status FROM shop_delivery_attempts WHERE order_id=? AND product_key=? ORDER BY attempt_no DESC LIMIT 1").bind(orderId,deliveryKey).first();
@@ -320,6 +322,8 @@ async function deliver(env, orderId, adminId) {
     }
     const done=await env.DB.prepare("UPDATE shop_orders SET status='approved',approved_at=COALESCE(approved_at,?),approved_by=?,delivery_error=NULL,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(Date.now(),adminId,Date.now(),orderId).run();
     if(!done.meta.changes) return 'تعذر تثبيت حالة الطلب؛ تحقق من سجل التسليم.';
+    // Show the purchase on the website (account page, stats, admin, reports). Best effort: the daily sync repairs any miss.
+    await mirrorShopOrder(env,orderId).catch(e=>console.error('shop_mirror_failed',String(e?.message||'').slice(0,120)));
     // The order is final now: confirmation messages are best-effort and must not turn a success into a failure.
     try {
       await say(env,o.telegram_id,`تم تأكيد طلبك #${orderId} وتسليم ملفاتك بنجاح. شكراً لثقتك بمكتبة الحيالي ❤️`);

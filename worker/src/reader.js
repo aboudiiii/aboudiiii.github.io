@@ -70,7 +70,7 @@ export async function readerPage(req,env,pageNumber) {
   if(!(await hit(env,'rdr-p:'+hash,60,60))||!(await hit(env,'rdr-t:'+hash,session.reader_page_count*3,SESSION_MS/1000)))
     return new Response('too many requests',{status:429,headers:{...noStore,'Retry-After':'30'}});
   const obj=await env.SHOP_FILES.get('reader-pages/'+session.product_key+'/'+pageNumber+'.webp');
-  if(!obj)return new Response('page not ready',{status:404,headers:noStore});
+  if(!obj||obj.size===0)return new Response('page not ready',{status:404,headers:noStore}); // a missing OR zero-byte page is never served
   await env.DB.prepare('UPDATE shop_reader_sessions SET last_seen_at=? WHERE session_hash=?').bind(now,hash).run();
   await env.DB.prepare("INSERT INTO shop_reader_access_logs(telegram_id,order_id,product_key,page_number,event,created_at) VALUES(?,?,?,?,?,?)")
     .bind(session.telegram_id,session.order_id,session.product_key,pageNumber,'page_view',now).run();
@@ -87,6 +87,7 @@ const READER_CSS=`*{box-sizing:border-box}body{margin:0;background:#111827;color
 .top{position:sticky;top:0;background:#172033;padding:12px 16px;display:flex;justify-content:space-between;z-index:2}
 .muted{color:#cbd5e1;font-size:13px}.page{padding:12px;max-width:900px;margin:auto;position:relative}
 .page img{display:block;width:100%;height:auto;border-radius:8px;background:white;user-select:none;-webkit-user-drag:none}
+.page img[hidden]{display:none}
 .watermark{position:absolute;inset:12px;overflow:hidden;pointer-events:none}
 .watermark span{position:absolute;left:0;right:0;text-align:center;transform:rotate(-25deg);font-size:clamp(15px,3vw,30px);font-weight:700;color:#64748b;opacity:.3;white-space:nowrap}
 .watermark .d{top:45%}
@@ -107,14 +108,21 @@ async function openSession(){
   if(!r.ok||!j.ok){status.textContent=j.error==='reader_not_ready'?'الكتاب قيد التجهيز حالياً.':j.error==='rate_limited'?'محاولات كثيرة، أعد المحاولة بعد قليل.':'لا يوجد شراء مؤكد لهذا الكتاب على حسابك.';return false;}
   token=j.token;total=j.pageCount;$('title').textContent=j.title||'قارئ مكتبة الحيالي';setMark(j.label||'');return true;
 }
+function showPageProblem(msg,keepNav){
+  img.hidden=true;count.textContent=page+' / '+total;status.textContent=msg;
+  $('prev').disabled=!keepNav||page<=1;$('next').disabled=!keepNav||page>=total;
+}
 async function loadPage(again){
   var r=await fetch('/api/shop/reader/page/'+page,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
   if(!r.ok){
-    if(!again&&(r.status===403||r.status===404)&&await openSession())return loadPage(true);
-    status.textContent=r.status===429?'تصفح سريع جداً، انتظر لحظات ثم أعد المحاولة.':'انتهت الجلسة أو الصفحة غير متاحة.';return;
+    var why=await r.text().catch(function(){return ''});
+    if(r.status===404&&why==='page not ready'){showPageProblem('هذه الصفحة غير متاحة حالياً. تصفّح الصفحات الأخرى أو تواصل مع الدعم.',true);return;}
+    if(r.status===429){showPageProblem('تصفح سريع جداً، انتظر لحظات ثم أعد المحاولة.',true);return;}
+    if(!again&&(r.status===403||r.status===404)){if(await openSession())return loadPage(true);return;}
+    showPageProblem('انتهت الجلسة. أعد فتح الكتاب من زر القراءة في Telegram.',false);return;
   }
   var blob=await r.blob();if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);
-  img.dataset.url=URL.createObjectURL(blob);img.src=img.dataset.url;count.textContent=page+' / '+total;status.textContent='';
+  img.dataset.url=URL.createObjectURL(blob);img.src=img.dataset.url;img.hidden=false;count.textContent=page+' / '+total;status.textContent='';
   $('prev').disabled=page<=1;$('next').disabled=page>=total;
 }
 async function start(){

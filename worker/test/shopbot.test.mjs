@@ -466,3 +466,15 @@ test('reader-link deliveries are capped at 5 attempts like file deliveries', asy
   assert.match(order(env, 1).delivery_error, /delivery_limit:y:reader-link/);
   assert.ok(!tg.of('sendMessage').some((c) => c.body.reply_markup?.inline_keyboard?.[0]?.[0]?.web_app));
 });
+
+test('reader delivery is blocked when the first or last page object is empty (zero bytes)', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  putReaderPages(env, 'y', 53);
+  env.SHOP_FILES.put('reader-pages/y/53.webp', new Uint8Array(0));
+  await seedOrder(env, { id: 1, user: U, items: ['y'], status: 'review' });
+  await press(env, Number(OWNER), 's:approve:1');
+  assert.equal(order(env, 1).status, 'delivery_failed');
+  assert.match(order(env, 1).delivery_error, /reader_pages_missing:y/);
+  assert.ok(!tg.of('sendMessage').some((c) => c.body.reply_markup?.inline_keyboard?.[0]?.[0]?.web_app));
+});

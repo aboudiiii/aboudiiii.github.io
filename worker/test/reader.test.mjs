@@ -195,3 +195,31 @@ test('purgeShopData removes only stale sessions, old logs and old webhook marker
   assert.deepEqual(rows(env, 'SELECT update_id FROM shop_webhook_updates').map((r) => r.update_id), [2]);
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_orders').n, 1, 'orders are never touched');
 });
+
+test('a zero-byte page object is treated as not ready: 404, nothing logged', async () => {
+  const env = fresh();
+  await seedOrder(env, { id: 1, user: U, items: ['y'] });
+  const { json } = await openSession(env, U, 1, 'y');
+  env.SHOP_FILES.put('reader-pages/y/57.webp', new Uint8Array(0));
+  env.SHOP_FILES.put('reader-pages/y/3.webp', 'ok-page');
+  assert.equal((await readerCall(env, '/api/shop/reader/page/57', { token: json.token })).status, 404);
+  assert.equal((await readerCall(env, '/api/shop/reader/page/3', { token: json.token })).status, 200);
+  assert.deepEqual(rows(env, "SELECT page_number FROM shop_reader_access_logs WHERE event='page_view'").map((r) => r.page_number), [3]);
+});
+
+test('server/client contract: an empty or missing page answers 404 "page not ready", an invalid session answers 404 "not found"', async () => {
+  const env = fresh();
+  await seedOrder(env, { id: 1, user: U, items: ['y'] });
+  const { json } = await openSession(env, U, 1, 'y');
+  env.SHOP_FILES.put('reader-pages/y/5.webp', new Uint8Array(0));
+  env.SHOP_FILES.delete('reader-pages/y/6.webp');
+  for (const n of [5, 6]) {
+    const r = await readerCall(env, '/api/shop/reader/page/' + n, { token: json.token });
+    assert.equal(r.status, 404);
+    assert.equal(await r.text(), 'page not ready');
+  }
+  const bad = await readerCall(env, '/api/shop/reader/page/1', { token: 'a'.repeat(72) });
+  assert.equal(bad.status, 404);
+  assert.equal(await bad.text(), 'not found');
+  assert.equal(rows(env, "SELECT * FROM shop_reader_access_logs WHERE event='page_view'").length, 0, 'neither case is logged as a view');
+});

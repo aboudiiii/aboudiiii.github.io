@@ -15,9 +15,13 @@ SITE_URL = "https://aboudiiii.github.io"
 CHANNEL_URL = "https://t.me/AlHayaliLibrary"   # news channel link: shows a join button after registration/login
 MAIL_FROM_NAME = "مكتبة الحيالي الرقمية"
 # MAIL_FROM = "your-verified-sender@example.com"   <- set to the sender you verified in Brevo
+# ShopBot, PUBLIC values only (both are visible to every customer anyway):
+SHOP_READER_URL = "https://hayali-reviews.abdillhalhayali2005.workers.dev"   # https origin of this Worker, no path, no trailing slash
+SHOP_BOT_USERNAME = "SmartZaki_Bot"                                          # used for friend-invite links
 
-# Secrets (npx wrangler secret put NAME):
+# Secrets (npx wrangler secret put NAME) - never put these in this file or in Git:
 #   TG_TOKEN, TG_CHANNEL (@username or -100... id of the news channel), TG_OWNER_ID, TG_WEBHOOK_SECRET, RATE_SALT, BOT_API_KEY, BREVO_API_KEY
+#   ShopBot: SHOP_TG_TOKEN, SHOP_TG_WEBHOOK_SECRET (16+ chars of A-Za-z0-9_-), SHOP_OWNER_ID (numeric Telegram id), SHOP_PAYMENT_INSTRUCTIONS
 
 # 05:00 UTC (08:00 Baghdad): owner report + channel post. 11:00 and 17:00 UTC (14:00, 20:00 Baghdad): channel post.
 [triggers]
