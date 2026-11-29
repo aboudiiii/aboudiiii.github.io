@@ -1,6 +1,6 @@
 // Cloudflare Worker for aboudiiii.github.io: feedback, orders/stats, subscribers, customer accounts.
 // Storage: D1 (binding DB). No dependencies.
-import { json, corsHeaders } from './util.js';
+import { json, corsHeaders, errText } from './util.js';
 import { feed, submit } from './feedback.js';
 import { ingest, stats } from './orders.js';
 import { requestCode, verifyCode, tgStart, tgPoll, me, logout } from './auth.js';
@@ -17,14 +17,15 @@ import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopDat
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
-      if (controller.cron === '0 5 * * *') await sendScheduledReports(env, controller.scheduledTime); // daily owner report
-      await autopost(env, controller.scheduledTime);                                                     // channel post (3x/day)
-      await env.DB.prepare('DELETE FROM analytics_events WHERE created_at < ?').bind(Date.now() - 90 * 86400000).run();
+      // Each job is isolated: one failing (e.g. Telegram down) must not stop the others.
+      if (controller.cron === '0 5 * * *') await sendScheduledReports(env, controller.scheduledTime).catch((e) => console.error('cron_reports_failed', errText(e))); // daily owner report
+      await autopost(env, controller.scheduledTime).catch((e) => console.error('cron_autopost_failed', errText(e)));   // channel post (3x/day)
+      await env.DB.prepare('DELETE FROM analytics_events WHERE created_at < ?').bind(Date.now() - 90 * 86400000).run().catch((e) => console.error('cron_analytics_purge_failed', errText(e)));
       // Shop housekeeping must never break the cron (e.g. before the shop migrations are applied).
       if (controller.cron === '0 5 * * *') {
-        await purgeShopData(env).catch((e) => console.error('shop_purge_failed', String(e?.message || '').slice(0, 120)));
-        await expireStaleOrders(env).catch((e) => console.error('shop_expire_failed', String(e?.message || '').slice(0, 120)));
-        await syncShopOrders(env).catch((e) => console.error('shop_sync_failed', String(e?.message || '').slice(0, 120)));
+        await purgeShopData(env).catch((e) => console.error('shop_purge_failed', errText(e)));
+        await expireStaleOrders(env).catch((e) => console.error('shop_expire_failed', errText(e)));
+        await syncShopOrders(env).catch((e) => console.error('shop_sync_failed', errText(e)));
       }
     })());
   },

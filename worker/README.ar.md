@@ -79,6 +79,7 @@ Cloudflare لا يسمح بقراءة قيمة سر بعد حفظه، فنسخة
 | `SHOP_OWNER_ID`، `SHOP_PAYMENT_INSTRUCTIONS` | غير مضبوطين على Cloudflare بعد | بوت المتجر | يقبلهما `worker-secrets.yml` أو `wrangler secret put` |
 | `PRODUCTION_GATE` | **أسرار البيئات فقط** (قيمة مختلفة لكل بيئة، انظر «بوابة الإنتاج») | الخطوة الأولى في كل workflow إنتاجي | لا تنشئه على مستوى المستودع. قيمته ليست سراً حساساً، لكنه شهادة بأن البيئة أُعدّت عمداً |
 | `CLOUDFLARE_API_TOKEN`، `CLOUDFLARE_ACCOUNT_ID` | GitHub | `deploy-worker.yml` و`d1-migrate.yml` و`worker-secrets.yml` (يُفضّل كأسرار بيئات)، **و`clear-feedback.yml` (صار يعمل من بيئة `production-feedback`)** | مستخدمان. تُحفظ كأسرار لكل بيئة منتجة، ولا تحذف النسخة القديمة من المستودع قبل نقلها إلى البيئات الأربع |
+| `STAGING_CLOUDFLARE_API_TOKEN`، `STAGING_CLOUDFLARE_ACCOUNT_ID` | GitHub (بيئة `staging` فقط) | `staging.yml` فقط (بيئة الاختبار المعزولة). لا تحذفهما؛ ولا تضع فيهما بيانات الإنتاج (انظر STAGING_SETUP_GUIDE.md) |
 | `CLOUDFLARE_D1_DATABASE_ID` | GitHub (قديم) | لم يعد يستخدمه أي workflow (المعرّف في `wrangler.toml`) | آمن للإبقاء، ولا تحذفه قبل التأكد من عدم وجود أدوات أخرى تقرؤه |
 | `SHOP_BOT_USERNAME` | أصبح متغيراً عاماً في `wrangler.toml` | لا سر | نسخة GitHub القديمة (إن وُجدت) غير مستخدمة |
 

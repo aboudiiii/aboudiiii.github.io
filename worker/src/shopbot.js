@@ -110,30 +110,39 @@ async function createOrder(env, chat, uid, size) {
   const discountedSubtotal=Math.max(0,subtotal-discount);
   const total=Math.round(discountedSubtotal*priceMultiplier);
   const now=Date.now();
-  // Reserve the coupon first (atomic conditional UPDATE), so no order is ever created for a coupon that ran out.
-  if(couponCode) {
-    const used=await env.DB.prepare("UPDATE shop_coupons SET used_count=used_count+1 WHERE code=? AND active=1 AND (max_uses<0 OR used_count<max_uses) AND (expires_at=0 OR expires_at>?)").bind(couponCode,now).run();
-    if(!used.meta.changes) return say(env,chat,'انتهت صلاحية الكوبون أو نفدت استخداماته. أعد المحاولة.');
-  }
+  // ONE atomic D1 batch (a single transaction): order + items + coupon reservation + cart clearing either ALL happen or NOTHING does.
+  // There is no intermediate state to recover from, so a crash can never strand a cart or consume a coupon without an order.
+  // Every statement after the first is guarded on the order row existing, and the order insert is guarded on the cart being unchanged
+  // and the coupon still being usable - so concurrent requests and double taps create exactly one order and use the coupon once.
+  const cartRaw=u.selected_items;
   let oid=null;
-  try {
-    const res=await env.DB.prepare(`INSERT INTO shop_orders(telegram_id,items_json,paper_size,subtotal_usd_cents,discount_usd_cents,total_usd_cents,currency_country,coupon_code,referral_code,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?, 'pending',?,?)`).bind(uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code??null,now,now).run();
-    oid=res.meta.last_row_id;
-    await env.DB.batch(items.map(p=>env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) VALUES(?,?,?)').bind(oid,p.product_key,p.price_usd_cents)));
-    await env.DB.prepare("UPDATE shop_users SET coupon_code=NULL,selected_items='[]',updated_at=? WHERE telegram_id=?").bind(now,uid).run();
-  } catch(e) {
-    // Compensate: never leave a half-created order or a consumed coupon without a usable order.
-    if(oid) {
-      await env.DB.prepare('DELETE FROM shop_order_items WHERE order_id=?').bind(oid).run().catch(()=>{});
-      await env.DB.prepare('DELETE FROM shop_orders WHERE id=?').bind(oid).run().catch(()=>{});
+  for(let attempt=0;attempt<3&&oid===null;attempt++) {
+    const nx=await env.DB.prepare("SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name='shop_orders'),0),COALESCE((SELECT MAX(id) FROM shop_orders),0))+1 AS next").first();
+    const candidate=Number(nx?.next)||1;
+    const stmts=[env.DB.prepare(`INSERT INTO shop_orders(id,telegram_id,items_json,paper_size,subtotal_usd_cents,discount_usd_cents,total_usd_cents,currency_country,coupon_code,referral_code,status,created_at,updated_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,'pending',?,? WHERE EXISTS(SELECT 1 FROM shop_users WHERE telegram_id=? AND selected_items=?)
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM shop_coupons WHERE code=? AND active=1 AND (max_uses<0 OR used_count<max_uses) AND (expires_at=0 OR expires_at>?)))`)
+      .bind(candidate,uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code??null,now,now,uid,cartRaw,couponCode,couponCode,now)];
+    if(couponCode) stmts.push(env.DB.prepare('UPDATE shop_coupons SET used_count=used_count+1 WHERE code=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=? AND coupon_code=?)').bind(couponCode,candidate,couponCode));
+    for(const it of items) stmts.push(env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM shop_orders WHERE id=?)').bind(candidate,it.product_key,it.price_usd_cents,candidate));
+    stmts.push(env.DB.prepare("UPDATE shop_users SET selected_items='[]',coupon_code=NULL,updated_at=? WHERE telegram_id=? AND selected_items=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=?)").bind(now,uid,cartRaw,candidate));
+    let res;
+    try { res=await env.DB.batch(stmts); }
+    catch(e) { if(/UNIQUE|constraint/i.test(String(e?.message||''))&&attempt<2) continue; throw e; } // id raced with another order: nothing was written, pick a fresh id
+    if(res[0]?.meta?.changes===1) oid=candidate;
+    else {
+      const still=await env.DB.prepare('SELECT selected_items FROM shop_users WHERE telegram_id=?').bind(uid).first();
+      if(still?.selected_items===cartRaw) return say(env,chat,'انتهت صلاحية الكوبون أو نفدت استخداماته. أعد المحاولة.');
+      return say(env,chat,'تمت معالجة سلتك بالفعل. افتح طلباتي لمتابعة طلبك.');
     }
-    if(couponCode) await env.DB.prepare('UPDATE shop_coupons SET used_count=MAX(0,used_count-1) WHERE code=?').bind(couponCode).run().catch(()=>{});
-    throw e;
   }
+  if(oid===null) throw new Error('order_id_conflict');
   const payment=env.SHOP_PAYMENT_INSTRUCTIONS||'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.';
+  // The order is committed: a failing notification must never turn it into an error (the customer sees it under "my orders").
+  try {
   await say(env,chat,`تم إنشاء طلبك رقم <b>#${oid}</b>\nالإجمالي: <b>${money(total)}</b>\n\n${esc(payment)}\n\nبعد التحويل أرسل صورة وصل الدفع هنا. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.`);
   if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`طلب جديد #${oid} من العميل ${uid} — ${money(total)}`).catch(()=>{});
+  } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
 }
 async function showSamples(env,chat,uid) {
   const used=await env.DB.prepare('SELECT COUNT(*) n FROM shop_samples WHERE telegram_id=?').bind(uid).first();

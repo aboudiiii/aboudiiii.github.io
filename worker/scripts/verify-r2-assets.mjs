@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wranglerBin } from './lib/wrangler-exec.mjs';
+import { assertStagingBucket, parseToml, productionIdentity } from './lib/staging-guard.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUCKET = 'hayali-shop-files';
@@ -43,10 +44,10 @@ export function formatOk(key, head) {
   return head.length > 0;
 }
 
-function getObject(key, bin) {
+function getObject(key, bin, bucket = BUCKET) {
   return new Promise((resolve) => {
     if (!KEY_RE.test(key)) return resolve({ ok: false, error: 'unsafe key' });
-    const args = [...bin.args, 'r2', 'object', 'get', `${BUCKET}/${key}`, '--remote', '--pipe'];
+    const args = [...bin.args, 'r2', 'object', 'get', `${bucket}/${key}`, '--remote', '--pipe'];
     const child = spawn(bin.cmd, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let size = 0, head = Buffer.alloc(0);
     child.stdout.on('data', (d) => { if (head.length < 16) head = Buffer.concat([head, d]).subarray(0, 16); size += d.length; });
@@ -56,7 +57,7 @@ function getObject(key, bin) {
   });
 }
 
-export async function verifyAll({ concurrency = 6, bin, log = console.log } = {}) {
+export async function verifyAll({ concurrency = 6, bin, log = console.log, bucket = BUCKET } = {}) {
   const list = expectedObjects();
   const results = [], queue = [...list];
   let done = 0;
@@ -64,7 +65,7 @@ export async function verifyAll({ concurrency = 6, bin, log = console.log } = {}
     for (;;) {
       const item = queue.shift();
       if (!item) return;
-      const r = await getObject(item.key, bin);
+      const r = await getObject(item.key, bin, bucket);
       const status = !r.ok ? 'MISSING' : r.size === 0 ? 'EMPTY' : formatOk(item.key, r.head) ? 'OK' : 'BAD_FORMAT';
       results.push({ ...item, status, size: r.size || 0 });
       if (++done % 50 === 0) log(`  ${done}/${list.length} checked`);
@@ -88,8 +89,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ci = process.argv.indexOf('--concurrency');
   const concurrency = ci > 0 ? Math.max(1, Math.min(12, Number(process.argv[ci + 1]) || 6)) : 6;
   const bin = wranglerBin(); // project-local wrangler run by node, no shell
-  console.log(`checking ${expectedObjects().length} expected objects in ${BUCKET} (read-only, concurrency ${concurrency})...`);
-  verifyAll({ concurrency, bin }).then((res) => {
+  const bi = process.argv.indexOf('--bucket');
+  let bucket = BUCKET;
+  if (bi > 0) { // staging verification: the bucket must pass the staging guard (never the production bucket)
+    const prod = productionIdentity(parseToml(readFileSync(join(ROOT, 'wrangler.toml'), 'utf8')));
+    try { bucket = assertStagingBucket(process.argv[bi + 1], prod); } catch (e) { console.error('VERIFY STOPPED:', e.message); process.exit(1); }
+  }
+  console.log(`checking ${expectedObjects().length} expected objects in ${bucket} (read-only, concurrency ${concurrency})...`);
+  verifyAll({ concurrency, bin, bucket }).then((res) => {
     const s = summarize(res);
     console.log(JSON.stringify(s, null, 2));
     process.exit(s.bad.length ? 2 : 0);

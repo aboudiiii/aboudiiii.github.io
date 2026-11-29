@@ -181,3 +181,128 @@ test('0010 proceeds only after a complete R2 check; other migrations never trigg
   await migrateMain({ argv: argsFor(root2, { execute: true }), run: w2.run, root: root2, log() {}, verifyR2: async () => { called++; return dirty; } });
   assert.equal(called, 0, '0004 does not depend on R2');
 });
+
+// ------------------------------------------------------------------ environment-aware migration tool (production vs staging)
+import { resolveMigrationTarget, parseArgs } from '../scripts/d1-migrate-one.mjs';
+
+const PROD_ID = '11111111-2222-3333-4444-555555555555';
+const STG_ID = '99999999-8888-7777-6666-555555555555';
+const MIG_FILES = ['0001_init.sql', '0002_a.sql', '0003_b.sql', '0004_shopbot.sql', '0005_c.sql', '0006_d.sql', '0007_e.sql', '0008_f.sql', '0009_g.sql', '0010_reader_catalog.sql'];
+const BM = '00000001-00000002-00000003-0123456789abcdef0123456789abcdef';
+const fakeToml = (over = {}) => `name = "hayali-reviews"
+[[d1_databases]]
+binding = "DB"
+database_name = "hayali"
+database_id = "${PROD_ID}"
+migrations_dir = "migrations"
+[[r2_buckets]]
+binding = "SHOP_FILES"
+bucket_name = "hayali-shop-files"
+[env.staging]
+name = "hayali-reviews-staging"
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "${over.dbName ?? 'hayali-staging'}"
+database_id = "${over.stgId ?? STG_ID}"
+migrations_dir = "migrations"
+[[env.staging.r2_buckets]]
+binding = "SHOP_FILES"
+bucket_name = "${over.bucket ?? 'hayali-shop-files-staging'}"
+`;
+function repoWith(toml, files = MIG_FILES) {
+  const root = mkdtempSync(join(tmpdir(), 'mig-env-'));
+  mkdirSync(join(root, 'migrations'));
+  for (const f of files) writeFileSync(join(root, 'migrations', f), `-- ${f}\nSELECT 1;\n`);
+  writeFileSync(join(root, 'wrangler.toml'), toml);
+  return root;
+}
+function recorder(pendingNames) {
+  let pending = [...pendingNames];
+  const calls = [];
+  const run = (args, opts) => {
+    const rec = { args, cwd: opts?.cwd, cfg: null };
+    if (args[2] === 'apply') { const cfg = args[args.indexOf('--config') + 1]; rec.cfg = readFileSync(cfg, 'utf8'); const staged = new Set(readdirSync(join(cfg, '..', 'migrations'))); pending = pending.filter((p) => !staged.has(p)); calls.push(rec); return { code: 0, out: 'ok' }; }
+    calls.push(rec);
+    return { code: 0, out: listing(pending) };
+  };
+  return { run, calls };
+}
+const stArgs = (root, over = {}) => ['--env', 'staging', '--db', over.db ?? 'hayali-staging', ...(over.noConfirm ? [] : ['--confirm-staging', over.confirmStaging ?? 'MIGRATE STAGING hayali-staging']), ...argsFor(root, over)];
+const NEXT = MIG_FILES.slice(3);
+
+test('staging mode: allowed only for hayali-staging with the explicit confirmation; every wrangler call carries --env staging and runs inside worker/', async () => {
+  const root = repoWith(fakeToml());
+  const w = recorder(NEXT);
+  const dry = await migrateMain({ argv: stArgs(root), run: w.run, root, log() {} });
+  assert.equal(dry.applied, false);
+  assert.ok(w.calls.length >= 1 && w.calls.every((c) => c.args.includes('--env') && c.args[c.args.indexOf('--env') + 1] === 'staging' && c.cwd === root), 'list calls are staging-scoped');
+  assert.ok(w.calls.every((c) => c.args[3] === 'hayali-staging'));
+  assert.ok(!w.calls.some((c) => c.args[2] === 'apply'), 'dry run applies nothing');
+  const w2 = recorder(NEXT);
+  const done = await migrateMain({ argv: stArgs(root, { execute: true }), run: w2.run, root, log() {} });
+  assert.equal(done.applied, true);
+  const apply = w2.calls.find((c) => c.args[2] === 'apply');
+  assert.ok(apply.cfg.includes(`database_id = "${STG_ID}"`), 'applied against the STAGING id');
+  assert.ok(!apply.cfg.includes(PROD_ID), 'the production id never appears in the staging apply config');
+  assert.ok(apply.cfg.includes('database_name = "hayali-staging"'));
+  assert.ok(apply.args.includes('hayali-staging') && !apply.args.includes('hayali'));
+});
+
+test('production mode is unchanged: only "hayali", production id from the top-level config, no --env flag, no staging confirmation accepted', async () => {
+  const root = repoWith(fakeToml());
+  const w = recorder(NEXT);
+  const done = await migrateMain({ argv: argsFor(root, { execute: true }), run: w.run, root, log() {} });
+  assert.equal(done.applied, true);
+  const apply = w.calls.find((c) => c.args[2] === 'apply');
+  assert.ok(apply.cfg.includes(`database_id = "${PROD_ID}"`) && !apply.cfg.includes(STG_ID));
+  assert.ok(w.calls.every((c) => !c.args.includes('--env') && c.cwd === undefined), 'no staging flags in production mode');
+  assert.deepEqual(parseArgs([]).env, 'production', 'production is the default');
+});
+
+test('cross-environment mix-ups are refused BEFORE any wrangler call', async () => {
+  const noCall = () => { throw new Error('wrangler must not be called'); };
+  const refuse = async (toml, extra, re, files) => {
+    const root = repoWith(toml);
+    await assert.rejects(migrateMain({ argv: extra(root), run: noCall, root, log() {} }), re);
+  };
+  await refuse(fakeToml(), (r) => argsFor(r).concat(['--db', 'hayali-staging']), /production mode only migrates/);               // staging db without --env staging
+  await refuse(fakeToml(), (r) => ['--db', 'hayali-staging', ...argsFor(r)], /production mode only migrates/);
+  await refuse(fakeToml(), (r) => stArgs(r, { db: 'hayali' }), /PRODUCTION database/);                                            // production db in staging mode
+  await refuse(fakeToml(), (r) => stArgs(r, { noConfirm: true }), /--confirm-staging/);                                           // no confirmation
+  await refuse(fakeToml(), (r) => stArgs(r, { confirmStaging: 'yes' }), /--confirm-staging/);
+  await refuse(fakeToml(), (r) => stArgs(r, { confirmStaging: 'MIGRATE STAGING hayali' }), /--confirm-staging/);
+  await refuse(fakeToml({ stgId: 'REPLACE_WITH_STAGING_D1_ID' }), (r) => stArgs(r), /not provisioned/);                           // placeholder id
+  await refuse(fakeToml({ stgId: PROD_ID }), (r) => stArgs(r), /PRODUCTION database id/);                                         // production id in staging config
+  await refuse(fakeToml({ stgId: 'not-a-uuid' }), (r) => stArgs(r), /not a UUID/);
+  await refuse(fakeToml({ dbName: 'hayali' }), (r) => stArgs(r, { db: 'hayali' }), /PRODUCTION database/);                        // config renamed to production
+  await refuse(fakeToml({ dbName: 'other-staging' }), (r) => stArgs(r), /not the staging database declared/);                      // name differs from config
+  await refuse(fakeToml({ bucket: 'hayali-shop-files' }), (r) => stArgs(r), /PRODUCTION bucket/);                                 // production bucket in staging config
+  await refuse(fakeToml(), (r) => ['--env', 'prod', ...argsFor(r)], /--env must be/);                                             // unknown environment
+  await refuse(fakeToml(), (r) => argsFor(r).concat(['--confirm-staging', 'MIGRATE STAGING hayali-staging']), /only valid with --env staging/); // staging confirmation in production mode
+  await refuse(fakeToml().split('[env.staging]')[0], (r) => stArgs(r), /no D1 database/);                                        // no staging section: never falls back to production
+});
+
+test('resolveMigrationTarget returns the staging id/bucket only from [env.staging]', () => {
+  const o = { env: 'staging', db: 'hayali-staging', confirmStaging: 'MIGRATE STAGING hayali-staging' };
+  assert.deepEqual(resolveMigrationTarget(o, fakeToml()), { mode: 'staging', dbId: STG_ID, bucket: 'hayali-shop-files-staging' });
+  assert.deepEqual(resolveMigrationTarget({ env: 'production', db: 'hayali', confirmStaging: '' }, fakeToml()), { mode: 'production' });
+});
+
+test('migration 0010 in staging is gated by the STAGING bucket check, never the production bucket', async () => {
+  const root = repoWith(fakeToml());
+  const seen = [];
+  const w = recorder(['0010_reader_catalog.sql']);
+  const clean = { total: 534, ok: 534, bad: [] };
+  await migrateMain({ argv: stArgs(root, { file: '0010_reader_catalog.sql', execute: true }), run: w.run, root, log() {}, verifyR2: async (a) => { seen.push(a); return clean; } });
+  assert.deepEqual(seen, [{ bucket: 'hayali-shop-files-staging' }]);
+  const root2 = repoWith(fakeToml());
+  const seenProd = [];
+  const w2 = recorder(['0010_reader_catalog.sql']);
+  await migrateMain({ argv: argsFor(root2, { file: '0010_reader_catalog.sql', execute: true }), run: w2.run, root: root2, log() {}, verifyR2: async (a) => { seenProd.push(a); return clean; } });
+  assert.deepEqual(seenProd, [undefined], 'production mode keeps its default (production bucket) check');
+  // an incomplete staging inventory still blocks 0010 in staging
+  const root3 = repoWith(fakeToml());
+  const w3 = recorder(['0010_reader_catalog.sql']);
+  await assert.rejects(migrateMain({ argv: stArgs(root3, { file: '0010_reader_catalog.sql', execute: true }), run: w3.run, root: root3, log() {}, verifyR2: async () => ({ total: 534, ok: 533, bad: ['MISSING x'] }) }), /precondition failed/);
+  assert.ok(!w3.calls.some((c) => c.args[2] === 'apply'));
+});
