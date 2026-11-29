@@ -1,2 +1,17 @@
 __pycache__/
 *.pyc
+
+# Local tooling, secrets and backups must never be committed (public repository)
+.wrangler/
+node_modules/
+.dev.vars
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.pem
+*.key
+backup*/
+hayali-*.sql
