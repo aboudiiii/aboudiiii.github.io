@@ -478,3 +478,171 @@ test('reader delivery is blocked when the first or last page object is empty (ze
   assert.match(order(env, 1).delivery_error, /reader_pages_missing:y/);
   assert.ok(!tg.of('sendMessage').some((c) => c.body.reply_markup?.inline_keyboard?.[0]?.[0]?.web_app));
 });
+
+test('regression: double-tapping the size button creates exactly one order and reserves the coupon once', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await ownerCoupon(env);
+  await useCoupon(env, U, 'SAVE10');
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  await Promise.all([press(env, U, 's:size:A4'), press(env, U, 's:size:A4'), press(env, U, 's:size:A4')]);
+  assert.equal(rows(env, 'SELECT id FROM shop_orders WHERE telegram_id=?', String(U)).length, 1, 'one order only');
+  assert.equal(rows(env, 'SELECT * FROM shop_order_items').length, 1);
+  assert.equal(coupon(env, 'SAVE10').used_count, 1, 'coupon reserved once');
+});
+
+test('regression: a failed order creation gives the cart back so the customer can retry', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await press(env, U, 's:toggle:i');
+  const realBatch = env.DB.batch; env.DB.batch = async () => { throw new Error('boom'); };
+  await press(env, U, 's:size:A4');
+  env.DB.batch = realBatch;
+  assert.equal(one(env, 'SELECT selected_items s FROM shop_users WHERE telegram_id=?', String(U)).s, '["i"]');
+  await press(env, U, 's:size:A4');
+  assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1, 'the retry succeeds');
+});
+
+test('concurrency: two customers race for the LAST coupon use - exactly one order gets it, the loser keeps the cart and no use is lost or doubled', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await ownerCoupon(env, 'LAST1', 10, 1);
+  for (const u of [U, V]) { await useCoupon(env, u, 'LAST1'); await press(env, u, 's:toggle:i'); await press(env, u, 's:checkout'); }
+  await Promise.all([press(env, U, 's:size:A4'), press(env, V, 's:size:A4')]);
+  const orders = rows(env, 'SELECT telegram_id, coupon_code, discount_usd_cents FROM shop_orders');
+  assert.equal(coupon(env, 'LAST1').used_count, 1, 'max_uses never exceeded, nothing leaked');
+  assert.equal(orders.filter((o) => o.coupon_code === 'LAST1').length, 1, 'exactly one order holds the coupon');
+  const loser = [U, V].find((u) => !orders.some((o) => o.telegram_id === String(u) && o.coupon_code));
+  const winners = orders.length;
+  assert.ok(winners <= 2);
+  if (loser !== undefined && !orders.some((o) => o.telegram_id === String(loser))) {
+    assert.equal(one(env, 'SELECT selected_items s FROM shop_users WHERE telegram_id=?', String(loser)).s, '["i"]', 'the loser can retry: cart restored, no order');
+  }
+});
+
+// ---------------------------------------------------------------- crash consistency of checkout
+// Order creation is ONE transactional D1 batch. These tests simulate a process crash at every statement boundary of that batch
+// (the transaction is rolled back, exactly what a crash does) and prove that nothing is half done.
+function crashBatchAfter(env, k) {
+  const real = env.DB.batch; let armed = true;
+  env.DB.batch = async (stmts) => {
+    if (!armed) return real(stmts);
+    armed = false;
+    env.DB.db.exec('BEGIN');
+    try { for (let i = 0; i < k; i++) stmts[i]._run(); } finally { env.DB.db.exec('ROLLBACK'); }
+    throw new Error('simulated crash after statement ' + k);
+  };
+}
+async function readyCheckout(env, user = U, code = 'SAVE10') {
+  await ownerCoupon(env, code, 10, 5);
+  await useCoupon(env, user, code);
+  await press(env, user, 's:toggle:i'); await press(env, user, 's:checkout');
+}
+const userRow = (env, u = U) => ({ ...one(env, 'SELECT coupon_code c, selected_items s FROM shop_users WHERE telegram_id=?', String(u)) });
+const pristine = (env, u = U) => {
+  assert.equal(rows(env, 'SELECT * FROM shop_orders').length, 0, 'no order');
+  assert.equal(rows(env, 'SELECT * FROM shop_order_items').length, 0, 'no items');
+  assert.equal(coupon(env, 'SAVE10').used_count, 0, 'no coupon use consumed');
+  assert.deepEqual(userRow(env, u), { c: 'SAVE10', s: '["i"]' }, 'cart and coupon untouched');
+};
+
+test('crash at EVERY statement boundary of order creation (order, coupon use, items, cart clear): nothing is stranded, retry works', async () => {
+  for (const k of [0, 1, 2, 3, 4]) { // statements: 1 order insert, 2 coupon use, 3 item, 4 cart clear
+    installTelegram();
+    const env = shopEnv();
+    await readyCheckout(env);
+    crashBatchAfter(env, k);
+    const r = await press(env, U, 's:size:A4');
+    assert.equal(r.status, 500, 'crash surfaces as a retryable error (k=' + k + ')');
+    pristine(env);
+    await press(env, U, 's:size:A4'); // Telegram retry / customer taps again
+    assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1, 'retry creates exactly one order (k=' + k + ')');
+    assert.equal(rows(env, 'SELECT * FROM shop_order_items').length, 1);
+    assert.equal(coupon(env, 'SAVE10').used_count, 1, 'coupon used exactly once');
+    assert.deepEqual(userRow(env), { c: null, s: '[]' });
+  }
+});
+
+test('the whole batch really is the unit of work: order, coupon use, items and cart clearing together, no separate writes', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await readyCheckout(env);
+  const seen = []; const real = env.DB.batch;
+  env.DB.batch = async (stmts) => { seen.push(stmts.length); return real(stmts); };
+  await press(env, U, 's:size:A4');
+  assert.deepEqual(seen, [4], 'one batch of 4 statements for one product with a coupon');
+});
+
+test('crash AFTER commit (notifications fail): the order stays complete, nothing is duplicated, the webhook does not report an error', async () => {
+  installTelegram({ fail: (m) => m === 'sendMessage' });
+  const env = shopEnv();
+  await readyCheckout(env);
+  const r = await press(env, U, 's:size:A4');
+  assert.equal(r.status, 200, 'a committed order is never reported as a failure Telegram would retry');
+  assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1);
+  assert.equal(coupon(env, 'SAVE10').used_count, 1);
+  installTelegram();
+  await press(env, U, 's:size:A4'); // a repeated tap after the crash must not create a second order
+  assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1);
+  assert.equal(coupon(env, 'SAVE10').used_count, 1);
+});
+
+test('recovery: a rolled-back attempt leaves nothing to release; the real order later expires and releases ITS coupon exactly once', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await readyCheckout(env);
+  crashBatchAfter(env, 3);
+  await press(env, U, 's:size:A4');
+  await expireStaleOrders(env, 0, Date.now() + 1000);
+  assert.equal(coupon(env, 'SAVE10').used_count, 0, 'no phantom release after a crashed attempt');
+  await press(env, U, 's:size:A4'); // successful retry
+  assert.equal(coupon(env, 'SAVE10').used_count, 1);
+  await expireStaleOrders(env, 0, Date.now() + 1000);
+  await expireStaleOrders(env, 0, Date.now() + 2000);
+  assert.equal(order(env, 1).status, 'cancelled');
+  assert.equal(coupon(env, 'SAVE10').used_count, 0, 'released once, not twice');
+  assert.equal(order(env, 1).coupon_release_state, 2);
+});
+
+test('recovery never releases the coupon of an order that is in review/approved', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await readyCheckout(env);
+  await press(env, U, 's:size:A4');
+  env.DB.db.prepare("UPDATE shop_orders SET status='review' WHERE id=1").run();
+  await expireStaleOrders(env, 0, Date.now() + 1000);
+  assert.deepEqual([order(env, 1).status, coupon(env, 'SAVE10').used_count], ['review', 1]);
+});
+
+test('order id race: a stale candidate id fails the batch with nothing written, and the retry picks a fresh id', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await ownerCoupon(env, 'SAVE10', 10, 5);
+  await buy(env, V); // order #1 exists
+  await useCoupon(env, U, 'SAVE10'); await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  const realPrepare = env.DB.prepare; let stale = true;
+  env.DB.prepare = (sql) => {
+    if (stale && sql.includes('AS next')) { stale = false; return realPrepare('SELECT 1 AS next'); } // id 1 is already taken
+    return realPrepare(sql);
+  };
+  await press(env, U, 's:size:A4');
+  env.DB.prepare = realPrepare;
+  assert.deepEqual(rows(env, 'SELECT id FROM shop_orders ORDER BY id').map((x) => x.id), [1, 2]);
+  assert.equal(coupon(env, 'SAVE10').used_count, 1, 'the conflicting attempt consumed nothing; the retry consumed exactly one');
+  assert.equal(rows(env, 'SELECT * FROM shop_order_items WHERE order_id=2').length, 1);
+});
+
+test('concurrency with the atomic design: 5 simultaneous taps -> one order; the last coupon use goes to one customer only', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await ownerCoupon(env, 'LAST1', 10, 1);
+  await useCoupon(env, U, 'LAST1'); await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  await Promise.all([1, 2, 3, 4, 5].map(() => press(env, U, 's:size:A4')));
+  assert.equal(rows(env, 'SELECT id FROM shop_orders WHERE telegram_id=?', String(U)).length, 1);
+  assert.equal(coupon(env, 'LAST1').used_count, 1);
+  await useCoupon(env, V, 'LAST1'); await press(env, V, 's:toggle:i'); await press(env, V, 's:checkout');
+  await press(env, V, 's:size:A4');
+  const vo = rows(env, 'SELECT coupon_code, discount_usd_cents FROM shop_orders WHERE telegram_id=?', String(V));
+  assert.deepEqual(vo.map((x) => ({ ...x })), [{ coupon_code: null, discount_usd_cents: 0 }], 'exhausted coupon is not applied: the order is created at full price, without the coupon');
+  assert.equal(coupon(env, 'LAST1').used_count, 1);
+});

@@ -27,3 +27,9 @@ test('concurrent requests cannot exceed the configured rate limit', async () => 
   assert.equal(results.filter(Boolean).length, 5);
   assert.equal(env.DB.db.prepare('SELECT n FROM rate WHERE k = ?').get('client-c').n, 5);
 });
+
+test('regression: JSON API responses carry X-Content-Type-Options: nosniff', async () => {
+  const { json } = await import('../src/util.js');
+  assert.equal(json({ ok: true }).headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(json({ ok: true }, 200, { 'X-Content-Type-Options': 'nosniff' }).headers.get('X-Content-Type-Options'), 'nosniff');
+});

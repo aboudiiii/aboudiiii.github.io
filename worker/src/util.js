@@ -2,10 +2,10 @@ export const LIMITS = { name: 40, text: 400 };
 export const KEY_RE = /^[a-z0-9_-]{1,12}$/;
 
 export function json(body, status = 200, headers = {}) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', ...headers } });
 }
 export function html(body, status = 200) {
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 20px;text-align:center;line-height:1.7">${body}</body>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 20px;text-align:center;line-height:1.7">${body}</body>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
 }
 export function corsHeaders(req, env) {
   const allowed = String(env.ALLOWED_ORIGINS || 'https://aboudiiii.github.io').split(',').map((s) => s.trim());
@@ -75,4 +75,13 @@ export function botCheck(body) {
   const t = Number(body.t);
   if (!(t > 0) || now() - t < 2500) return [{ ok: false, error: 'too_fast' }, 429];
   return null;
+}
+
+// Safe text for logs: bounded length, Telegram bot tokens / long secret-looking strings removed.
+export function errText(e, max = 120) {
+  return String(e?.message || e || '')
+    .replace(/bot\d+:[A-Za-z0-9_-]+/gi, 'bot<redacted>')
+    .replace(/\d{6,}:[A-Za-z0-9_-]{8,}/g, '<redacted>')
+    .replace(/[A-Za-z0-9_-]{32,}/g, '<redacted>')
+    .slice(0, max);
 }

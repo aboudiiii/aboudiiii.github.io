@@ -95,3 +95,34 @@ test('cron after the shop migrations: housekeeping runs only at 05:00 UTC and re
   assert.equal(rows(env, "SELECT * FROM order_items WHERE code='shop-3'").length, 1);
   await seedUser(env, 7004); // sanity: the database is still fully usable afterwards
 });
+
+test('regression: a failing owner report (Telegram down) must not stop channel posting or the shop housekeeping', async () => {
+  const env = shopEnv({ TG_TOKEN: '1:report_token', TG_OWNER_ID: '123' });
+  const H = 3600000;
+  await seedOrder(env, { id: 1, user: 7101, items: ['i'], status: 'pending' });
+  env.DB.db.prepare('UPDATE shop_orders SET created_at=? WHERE id=1').run(Date.now() - 49 * H);
+  const realFetch = globalThis.fetch, cap = captureErrors();
+  globalThis.fetch = async () => new Response('down', { status: 500 });
+  try {
+    await runCron(env, '0 5 * * *', 5); // must not throw
+    assert.equal(one(env, 'SELECT status s FROM shop_orders WHERE id=1').s, 'cancelled', 'stale order still expired although the report failed');
+    assert.ok(cap.logs.some((l) => /^cron_reports_failed/.test(l)), 'the report failure is logged');
+  } finally { globalThis.fetch = realFetch; cap.restore(); }
+});
+
+test('cron isolation: each job fails independently, the others still run, and logs never contain tokens or ids', async () => {
+  const env = shopEnv({ TG_TOKEN: '1:SECRET_report_token', TG_OWNER_ID: '123456789', TG_CHANNEL: '@chan' });
+  const H = 3600000;
+  await seedOrder(env, { id: 1, user: 7201, items: ['i'], status: 'pending' });
+  env.DB.db.prepare('UPDATE shop_orders SET created_at=? WHERE id=1').run(Date.now() - 49 * H);
+  env.DB.db.exec('DROP TABLE analytics_events'); // the analytics purge fails too
+  const realFetch = globalThis.fetch, cap = captureErrors();
+  globalThis.fetch = async (u) => { throw new Error('network down for https://api.telegram.org/bot1:SECRET_report_token/sendMessage'); };
+  try {
+    await runCron(env, '0 5 * * *', 5); // nothing may throw
+    assert.equal(one(env, 'SELECT status s FROM shop_orders WHERE id=1').s, 'cancelled', 'shop housekeeping ran after the other jobs failed');
+    assert.ok(cap.logs.some((l) => /^cron_analytics_purge_failed/.test(l)), 'analytics failure isolated and logged');
+    assert.ok(cap.logs.some((l) => /^cron_reports_failed/.test(l)));
+    for (const l of cap.logs) { assert.ok(l.length < 400, 'log lines are bounded'); assert.ok(!l.includes('SECRET_report_token') && !l.includes('123456789'), 'no token/id in logs: ' + l); }
+  } finally { globalThis.fetch = realFetch; cap.restore(); }
+});
