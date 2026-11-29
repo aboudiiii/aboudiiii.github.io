@@ -40,9 +40,9 @@ export function fakeR2() {
   const wrap = (key) => {
     const bytes = files.get(key);
     if (!bytes) return null;
-    return { body: bytes, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), httpMetadata: { contentType: key.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream' } };
+    return { body: bytes, size: bytes.byteLength, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), httpMetadata: { contentType: key.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream' } };
   };
-  return { files, put: (k, v) => files.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))), get: async (k) => wrap(k), head: async (k) => (files.has(k) ? { key: k } : null), delete: (k) => files.delete(k) };
+  return { files, put: (k, v) => files.set(k, v instanceof Uint8Array ? v : new TextEncoder().encode(String(v))), get: async (k) => wrap(k), head: async (k) => (files.has(k) ? { key: k, size: files.get(k).byteLength } : null), delete: (k) => files.delete(k) };
 }
 
 // Records every Telegram API call. `fail(method, payload)` can force a failure for a method.

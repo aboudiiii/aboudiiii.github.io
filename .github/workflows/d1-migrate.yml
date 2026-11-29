@@ -1,0 +1,71 @@
+name: D1 migrate (one migration per run)
+# Applies exactly ONE migration after explicit approval. It is a dry run unless "execute" is ticked.
+# Guards (see worker/scripts/lib/migrate-guard.mjs): the file must be the NEXT pending migration, its sha256 must match the
+# file you reviewed, the confirmation text must be "APPLY <file name>", and a D1 Time Travel bookmark taken before the
+# step is required. Migration 0010 is additionally refused until verify-r2-assets passes (every reader page present).
+# Take the backup first, LOCALLY: node worker/scripts/d1-backup.mjs --out <folder outside the repository>
+# BEFORE THE FIRST RUN create the environment with Required reviewers: GitHub auto-creates a missing environment
+# WITHOUT reviewers, which would silently remove the approval gate. The first step below refuses to run unless the
+# environment holds the PRODUCTION_GATE secret you add deliberately (see worker/README.ar.md, "بوابة الإنتاج").
+# Cloudflare credentials go in ENVIRONMENT secrets of "production-db"; for 0010 the token also needs R2 read access.
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: 'Exact file name, e.g. 0004_shopbot.sql'
+        required: true
+      sha256:
+        description: 'sha256 of the reviewed migration file'
+        required: true
+      bookmark:
+        description: 'D1 Time Travel bookmark taken just before this step'
+        required: true
+      confirm:
+        description: 'Type: APPLY <file name>'
+        required: true
+      execute:
+        description: 'Tick to really apply (unticked = dry run)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: production-db
+  cancel-in-progress: false
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production-db
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      MIGRATION: ${{ inputs.migration }}
+      SHA256: ${{ inputs.sha256 }}
+      BOOKMARK: ${{ inputs.bookmark }}
+      CONFIRM: ${{ inputs.confirm }}
+      EXECUTE: ${{ inputs.execute }}
+    steps:
+      - name: Verify the production gate
+        working-directory: .
+        env:
+          GATE: ${{ secrets.PRODUCTION_GATE }}
+          EXPECTED: production-db:approvals-enabled
+        run: |
+          set -eu
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then echo "::error::Production workflows run only from main."; exit 1; fi
+          if [ "${GATE:-}" != "$EXPECTED" ]; then
+            echo "::error::The GitHub environment is missing or was not set up deliberately (secret PRODUCTION_GATE absent or wrong). Create it with Required reviewers and main-only deployment branches, then add PRODUCTION_GATE. See worker/README.ar.md."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply one migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ "$EXECUTE" = "true" ]; then set -- --execute; else set --; fi
+          node scripts/d1-migrate-one.mjs --db hayali --file "$MIGRATION" --sha256 "$SHA256" --bookmark "$BOOKMARK" --confirm "$CONFIRM" "$@"

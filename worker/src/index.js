@@ -11,6 +11,7 @@ import { sendScheduledReports } from './reports.js';
 import { autopost } from './autopost.js';
 import { trackAnalytics, adminAnalytics } from './analytics.js';
 import { shopWebhook, setupShopWebhook, expireStaleOrders } from './shopbot.js';
+import { syncShopOrders } from './shoplink.js';
 import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopData } from './reader.js';
 
 export default {
@@ -23,6 +24,7 @@ export default {
       if (controller.cron === '0 5 * * *') {
         await purgeShopData(env).catch((e) => console.error('shop_purge_failed', String(e?.message || '').slice(0, 120)));
         await expireStaleOrders(env).catch((e) => console.error('shop_expire_failed', String(e?.message || '').slice(0, 120)));
+        await syncShopOrders(env).catch((e) => console.error('shop_sync_failed', String(e?.message || '').slice(0, 120)));
       }
     })());
   },
