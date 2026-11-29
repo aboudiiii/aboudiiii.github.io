@@ -59,10 +59,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -o pipefail
           npx wrangler@4 d1 migrations list hayali --remote | tee /tmp/migrations.txt
-          if ! grep -q "No migrations to apply" /tmp/migrations.txt; then
-            echo "::error::The live database has pending migrations. Apply them first with d1-migrate.yml."; exit 1
-          fi
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const output = readFileSync('/tmp/migrations.txt', 'utf8');
+          if (/No migrations to apply/i.test(output)) process.exit(0);
+          if (/Migrations to be applied/i.test(output)) {
+            console.error('::error::The live database has pending migrations. Apply them first with d1-migrate.yml.');
+            process.exit(1);
+          }
+          console.error('::error::Could not safely determine the live D1 migration state. Refusing deployment.');
+          process.exit(1);
+          NODE
       - name: Dry run (bindings and bundle size)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
