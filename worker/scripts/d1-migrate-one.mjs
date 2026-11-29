@@ -8,12 +8,12 @@
 // the file is the NEXT pending migration on the live database. Then it stages only the files up to the target
 // in a temporary migrations folder and runs `wrangler d1 migrations apply` against that folder.
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listMigrations, sha256Of, parsePending, planMigration } from './lib/migrate-guard.mjs';
 import { verifyAll, summarize } from './verify-r2-assets.mjs';
+import { runWrangler, wranglerBin } from './lib/wrangler-exec.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -22,9 +22,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const R2_PRECONDITION = new Set(['0010_reader_catalog.sql']);
 
 export async function defaultVerifyR2() {
-  const wb = process.env.WRANGLER_BIN;
-  const bin = wb ? { cmd: process.execPath, args: [wb], shell: false } : { cmd: 'npx', args: ['wrangler@4'], shell: true };
-  return summarize(await verifyAll({ concurrency: 8, bin }));
+  return summarize(await verifyAll({ concurrency: 8, bin: wranglerBin() }));
 }
 
 export function parseArgs(argv) {
@@ -38,8 +36,7 @@ export function parseArgs(argv) {
   return o;
 }
 export function defaultRun(args, opts = {}) {
-  const r = spawnSync('npx', ['wrangler@4', ...args], { encoding: 'utf8', shell: true, maxBuffer: 1 << 26, ...opts });
-  return { code: r.status ?? 1, out: (r.stdout || '') + (r.stderr || '') };
+  return runWrangler(args, opts);
 }
 
 export async function migrateMain({ argv, run = defaultRun, root = ROOT, log = console.log, verifyR2 = defaultVerifyR2 } = {}) {
