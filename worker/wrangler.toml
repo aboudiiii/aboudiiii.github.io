@@ -31,3 +31,37 @@ crons = ["0 5 * * *", "0 11 * * *", "0 17 * * *"]
 [[r2_buckets]]
 binding = "SHOP_FILES"
 bucket_name = "hayali-shop-files"
+
+# ====================================================================================================================
+# STAGING (isolated). Used only with `--env staging`. Nothing here may point at a production resource:
+# scripts/staging-preflight.mjs fails if it does. Wrangler does NOT inherit bindings, vars or triggers into an
+# environment, so everything staging needs is declared explicitly below. Secrets are set per environment
+# (`wrangler secret put NAME --env staging`), never written in this file.
+# The placeholders are replaced AFTER the staging resources are created with explicit approval.
+# ====================================================================================================================
+[env.staging]
+name = "hayali-reviews-staging"
+workers_dev = true
+
+[env.staging.vars]
+STAGING = "true"
+ALLOWED_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080"
+SITE_URL = "http://localhost:8080"
+MAIL_FROM_NAME = "Hayali STAGING"
+CHANNEL_URL = ""
+SHOP_READER_URL = "https://hayali-reviews-staging.abdillhalhayali2005.workers.dev"
+SHOP_BOT_USERNAME = "REPLACE_WITH_STAGING_TEST_BOT_USERNAME"
+
+# No schedules in staging: the channel auto-post and the owner reports must never run from here.
+[env.staging.triggers]
+crons = []
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "hayali-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "SHOP_FILES"
+bucket_name = "hayali-shop-files-staging"

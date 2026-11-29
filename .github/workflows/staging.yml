@@ -1,0 +1,87 @@
+name: Staging (isolated test environment)
+# Manual only. Tests + preflight always run; the staging deploy runs only when "deploy" is ticked AND the confirmation text is typed.
+# Everything here is STAGING ONLY: environment "staging", secrets prefixed STAGING_, wrangler always with --env staging.
+# It never touches the production Worker, D1 database, R2 bucket, secrets or Telegram bot, and it registers no webhook.
+# Migrations and seed data for staging are applied by hand (worker/STAGING_SETUP_GUIDE.md), never from this workflow.
+# SETUP (by the repository owner, not done automatically): create the GitHub environment "staging" (Required reviewers recommended),
+# add the environment secrets STAGING_CLOUDFLARE_API_TOKEN and STAGING_CLOUDFLARE_ACCOUNT_ID, and the environment variable STAGING_WORKER_URL.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Tick to deploy to STAGING after the tests pass (unticked = tests and preflight only)'
+        type: boolean
+        default: false
+      confirm:
+        description: 'To deploy type exactly: DEPLOY STAGING'
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: staging
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Syntax checks
+        run: |
+          for f in src/*.js scripts/*.mjs scripts/lib/*.mjs; do node --check "$f"; done
+      - name: Unit tests
+        run: npm test
+      - name: Staging preflight (offline, fails if staging references a production resource)
+        run: node scripts/staging-preflight.mjs
+
+  deploy-staging:
+    needs: test
+    if: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    environment: staging
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CONFIRM: ${{ inputs.confirm }}
+      STAGING_URL: ${{ vars.STAGING_WORKER_URL }}
+    steps:
+      - name: Check confirmation
+        working-directory: .
+        run: |
+          set -eu
+          if [ "$CONFIRM" != "DEPLOY STAGING" ]; then echo "::error::Type exactly: DEPLOY STAGING"; exit 1; fi
+          case "${STAGING_URL:-}" in https://*staging*) ;; *) echo "::error::STAGING_WORKER_URL must be an https URL containing 'staging'"; exit 1;; esac
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Preflight (staging resources must exist and be distinct from production)
+        run: node scripts/staging-preflight.mjs --require-provisioned
+      - name: Deploy dry run
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+        run: node node_modules/wrangler/bin/wrangler.js deploy --env staging --dry-run --outdir /tmp/staging-build
+      - name: Deploy staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+        run: node node_modules/wrangler/bin/wrangler.js deploy --env staging
+      - name: Post-deployment health checks (read-only requests)
+        working-directory: .
+        run: |
+          set -eu
+          curl -fsS "$STAGING_URL/api/stats" > /dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$STAGING_URL/reader"); [ "$code" = "200" ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$STAGING_URL/shop-tg/health-probe"); case "$code" in 403|404|503) ;; *) echo "::error::webhook probe returned $code"; exit 1;; esac
+          echo "staging healthy"
