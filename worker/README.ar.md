@@ -35,7 +35,7 @@
 
 **قبل أول تشغيل لأي workflow:** أنشئ البيئات بنفسك وفعّل Required reviewers. إشارة `environment:` إلى بيئة غير موجودة تُنشئها GitHub تلقائياً **بلا مراجعين**، فيسقط شرط الموافقة بصمت.
 
-إعداد GitHub لمرة واحدة (Settings ← Environments): أنشئ `production-db` و`production-worker` و`production-secrets`، وفعّل **Required reviewers** على كل منها، وضع بيانات Cloudflare (`CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID`) كأسرار لـ**البيئة** وليس للمستودع، فلا يستطيع أي تشغيل قراءتها دون موافقتك.
+إعداد GitHub لمرة واحدة (Settings ← Environments): أنشئ البيئات الأربع: `production-db` و`production-worker` و`production-secrets` و`production-feedback`، وفعّل **Required reviewers** على كل منها. ثم ضع بيانات Cloudflare (`CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID`) كأسرار لـ**البيئة** وليس للمستودع، فلا يستطيع أي تشغيل قراءتها دون موافقتك.
 
 مثال لتطبيق migration واحدة (من مجلد `worker`):
 ```
