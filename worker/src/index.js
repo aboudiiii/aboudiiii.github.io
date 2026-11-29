@@ -10,8 +10,8 @@ import { adminSummary, adminCoupons } from './admin.js';
 import { sendScheduledReports } from './reports.js';
 import { autopost } from './autopost.js';
 import { trackAnalytics, adminAnalytics } from './analytics.js';
-import { shopWebhook, setupShopWebhook } from './shopbot.js';
-import { createReaderSession, readerPage, readerShell } from './reader.js';
+import { shopWebhook, setupShopWebhook, expireStaleOrders } from './shopbot.js';
+import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopData } from './reader.js';
 
 export default {
   async scheduled(controller, env, ctx) {
@@ -19,6 +19,11 @@ export default {
       if (controller.cron === '0 5 * * *') await sendScheduledReports(env, controller.scheduledTime); // daily owner report
       await autopost(env, controller.scheduledTime);                                                     // channel post (3x/day)
       await env.DB.prepare('DELETE FROM analytics_events WHERE created_at < ?').bind(Date.now() - 90 * 86400000).run();
+      // Shop housekeeping must never break the cron (e.g. before the shop migrations are applied).
+      if (controller.cron === '0 5 * * *') {
+        await purgeShopData(env).catch((e) => console.error('shop_purge_failed', String(e?.message || '').slice(0, 120)));
+        await expireStaleOrders(env).catch((e) => console.error('shop_expire_failed', String(e?.message || '').slice(0, 120)));
+      }
     })());
   },
   async fetch(req, env) {
@@ -28,6 +33,8 @@ export default {
     const reply = async (fn) => { const [b, s] = await fn(); return json(b, s, cors); };
     try {
       if (p === '/reader' && m === 'GET') return readerShell();
+      if (p === '/reader/app.js' && m === 'GET') return readerAsset('js');
+      if (p === '/reader/app.css' && m === 'GET') return readerAsset('css');
       if (p === '/api/shop/reader/session' && m === 'POST') return createReaderSession(req, env);
       const readerPageMatch = p.match(/^\/api\/shop\/reader\/page\/(\d+)$/);
       if (readerPageMatch && m === 'GET') return readerPage(req, env, Number(readerPageMatch[1]));

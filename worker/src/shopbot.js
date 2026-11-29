@@ -41,7 +41,7 @@ async function home(env, chat, lang='ar') {
   rows.push([{text:en?'💬 Support':'💬 الدعم',callback_data:'s:support'}]);
   rows.push([{text:en?'👥 Invite a friend':'👥 دعوة صديق',callback_data:'s:referral'}]);
   rows.push([{text:en?'🌐 العربية':'🌐 English',callback_data:'s:lang'}]);
-  return say(env,chat,en?'Welcome to Al-Hayali Digital Library 📚\\nChoose a category:':'مرحباً بك في مكتبة الحيالي الرقمية 📚\\nاختر القسم الذي تريد تصفحه:',kb(rows));
+  return say(env,chat,en?'Welcome to Al-Hayali Digital Library 📚\nChoose a category:':'مرحباً بك في مكتبة الحيالي الرقمية 📚\nاختر القسم الذي تريد تصفحه:',kb(rows));
 }
 async function showCategory(env, chat, section) {
   const list=await products(env,section);
@@ -91,7 +91,7 @@ async function checkout(env, chat, uid) {
 }
 async function createOrder(env, chat, uid, size) {
   if (!['A4','Letter','both'].includes(size)) return say(env,chat,'حجم الملف غير صالح. اختر A4 أو Letter أو النسختين.');
-  const u=await env.DB.prepare('SELECT selected_items,country,coupon_code FROM shop_users WHERE telegram_id=?').bind(uid).first();
+  const u=await env.DB.prepare('SELECT selected_items,country,coupon_code,referral_code FROM shop_users WHERE telegram_id=?').bind(uid).first();
   const ids=JSON.parse(u?.selected_items||'[]');
   if(!Array.isArray(ids) || !ids.length) return say(env,chat,'السلة فارغة.');
   if(ids.length>20 || ids.some(x=>typeof x!=='string') || new Set(ids).size!==ids.length) return say(env,chat,'السلة غير صالحة. أعد اختيار المنتجات من جديد.');
@@ -109,22 +109,30 @@ async function createOrder(env, chat, uid, size) {
   const discountedSubtotal=Math.max(0,subtotal-discount);
   const total=Math.round(discountedSubtotal*priceMultiplier);
   const now=Date.now();
-  const res=await env.DB.prepare(`INSERT INTO shop_orders(telegram_id,items_json,paper_size,subtotal_usd_cents,discount_usd_cents,total_usd_cents,currency_country,coupon_code,referral_code,status,created_at,updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?, 'pending',?,?)`).bind(uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code,now,now).run();
-  const oid=res.meta.last_row_id;
+  // Reserve the coupon first (atomic conditional UPDATE), so no order is ever created for a coupon that ran out.
   if(couponCode) {
     const used=await env.DB.prepare("UPDATE shop_coupons SET used_count=used_count+1 WHERE code=? AND active=1 AND (max_uses<0 OR used_count<max_uses) AND (expires_at=0 OR expires_at>?)").bind(couponCode,now).run();
-    if(!used.meta.changes) {
-      await env.DB.prepare('DELETE FROM shop_orders WHERE id=?').bind(oid).run();
-      return say(env,chat,'انتهت صلاحية الكوبون أو نفدت استخداماته. أعد المحاولة.');
-    }
+    if(!used.meta.changes) return say(env,chat,'انتهت صلاحية الكوبون أو نفدت استخداماته. أعد المحاولة.');
   }
-  await env.DB.batch(items.map(p=>env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) VALUES(?,?,?)').bind(oid,p.product_key,p.price_usd_cents)));
-  await env.DB.prepare("UPDATE shop_users SET coupon_code=NULL WHERE telegram_id=?").bind(uid).run();
-  await env.DB.prepare("UPDATE shop_users SET selected_items='[]',updated_at=? WHERE telegram_id=?").bind(now,uid).run();
+  let oid=null;
+  try {
+    const res=await env.DB.prepare(`INSERT INTO shop_orders(telegram_id,items_json,paper_size,subtotal_usd_cents,discount_usd_cents,total_usd_cents,currency_country,coupon_code,referral_code,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?, 'pending',?,?)`).bind(uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code??null,now,now).run();
+    oid=res.meta.last_row_id;
+    await env.DB.batch(items.map(p=>env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) VALUES(?,?,?)').bind(oid,p.product_key,p.price_usd_cents)));
+    await env.DB.prepare("UPDATE shop_users SET coupon_code=NULL,selected_items='[]',updated_at=? WHERE telegram_id=?").bind(now,uid).run();
+  } catch(e) {
+    // Compensate: never leave a half-created order or a consumed coupon without a usable order.
+    if(oid) {
+      await env.DB.prepare('DELETE FROM shop_order_items WHERE order_id=?').bind(oid).run().catch(()=>{});
+      await env.DB.prepare('DELETE FROM shop_orders WHERE id=?').bind(oid).run().catch(()=>{});
+    }
+    if(couponCode) await env.DB.prepare('UPDATE shop_coupons SET used_count=MAX(0,used_count-1) WHERE code=?').bind(couponCode).run().catch(()=>{});
+    throw e;
+  }
   const payment=env.SHOP_PAYMENT_INSTRUCTIONS||'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.';
   await say(env,chat,`تم إنشاء طلبك رقم <b>#${oid}</b>\nالإجمالي: <b>${money(total)}</b>\n\n${esc(payment)}\n\nبعد التحويل أرسل صورة وصل الدفع هنا. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.`);
-  if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`طلب جديد #${oid} من العميل ${uid} — ${money(total)}`);
+  if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`طلب جديد #${oid} من العميل ${uid} — ${money(total)}`).catch(()=>{});
 }
 async function showSamples(env,chat,uid) {
   const used=await env.DB.prepare('SELECT COUNT(*) n FROM shop_samples WHERE telegram_id=?').bind(uid).first();
@@ -227,9 +235,21 @@ async function receiveReceipt(env, m) {
   const saved=await env.DB.prepare("UPDATE shop_orders SET status='review',receipt_file_id=?,receipt_file_unique_id=?,receipt_caption=?,updated_at=? WHERE id=? AND telegram_id=? AND status='pending'")
     .bind(photo.file_id,photo.file_unique_id||null,String(m.caption||'').slice(0,500),Date.now(),o.id,uid).run();
   if(!saved.meta.changes) { await say(env,m.chat.id,'وصل إيصال آخر لهذا الطلب أو تغيّرت حالته. إذا تحتاج مساعدة تواصل مع الدعم.'); return true; }
-  await say(env,m.chat.id,'وصل الإيصال ✅ طلبك الآن قيد مراجعة الإدارة.');
-  if(env.SHOP_OWNER_ID) await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:photo.file_id,caption:`إيصال الطلب #${o.id} — ${money(o.total_usd_cents)} — العميل ${uid}`,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+o.id},{text:'❌ رفض',callback_data:'s:reject:'+o.id}]])});
+  await say(env,m.chat.id,'وصل الإيصال ✅ طلبك الآن قيد مراجعة الإدارة.').catch(()=>{});
+  // The order is already in 'review'. A failed owner notification must not fail the whole update (a retry
+  // would find no pending order and the receipt would be lost); the owner can recover it with /receipt <id>.
+  await notifyOwnerReceipt(env,o.id,photo.file_id,o.total_usd_cents,uid);
   return true;
+}
+async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
+  if(!env.SHOP_OWNER_ID) return false;
+  try {
+    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption:`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    return true;
+  } catch(e) {
+    console.error('shopbot_owner_receipt_failed',String(e?.message||'').slice(0,120));
+    return false;
+  }
 }
 async function deliver(env, orderId, adminId) {
   const lockToken=crypto.randomUUID(), now=Date.now();
@@ -251,7 +271,11 @@ async function deliver(env, orderId, adminId) {
       const p=await env.DB.prepare('SELECT * FROM shop_products WHERE product_key=? AND active=1').bind(id).first();
       if(!p) throw new Error('missing_product:'+id);
       if(p.content_type==='reader') {
-        if(!env.SHOP_READER_URL || !Number.isInteger(p.reader_page_count) || p.reader_page_count<1) throw new Error('reader_not_ready:'+id);
+        if(!/^https:\/\//.test(String(env.SHOP_READER_URL||'')) || !Number.isInteger(p.reader_page_count) || p.reader_page_count<1) throw new Error('reader_not_ready:'+id);
+        // Never send a reader link that would open an empty book: first and last page must exist in private R2.
+        for(const n of new Set([1,p.reader_page_count])) {
+          if(!(await env.SHOP_FILES.head('reader-pages/'+id+'/'+n+'.webp'))) throw new Error('reader_pages_missing:'+id);
+        }
         const deliveryKey=id+':reader-link';
         const prior=await env.DB.prepare("SELECT status FROM shop_delivery_attempts WHERE order_id=? AND product_key=? ORDER BY attempt_no DESC LIMIT 1").bind(orderId,deliveryKey).first();
         if(prior?.status!=='sent') {
@@ -259,7 +283,7 @@ async function deliver(env, orderId, adminId) {
           if(count.n>=5) throw new Error('delivery_limit:'+deliveryKey);
           const attemptNo=count.n+1;
           await env.DB.prepare("INSERT INTO shop_delivery_attempts(order_id,product_key,attempt_no,status,created_at) VALUES(?,?,?,'started',?)").bind(orderId,deliveryKey,attemptNo,Date.now()).run();
-          const base=String(env.SHOP_READER_URL).replace(/\\/$/,'');
+          const base=String(env.SHOP_READER_URL).replace(/\/$/,'');
           const readerUrl=base+'/reader?order='+encodeURIComponent(orderId)+'&product='+encodeURIComponent(id);
           const rr=await fetch(API(env,'sendMessage'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
             chat_id:o.telegram_id,
@@ -296,13 +320,16 @@ async function deliver(env, orderId, adminId) {
     }
     const done=await env.DB.prepare("UPDATE shop_orders SET status='approved',approved_at=COALESCE(approved_at,?),approved_by=?,delivery_error=NULL,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(Date.now(),adminId,Date.now(),orderId).run();
     if(!done.meta.changes) return 'تعذر تثبيت حالة الطلب؛ تحقق من سجل التسليم.';
-    await say(env,o.telegram_id,`تم تأكيد طلبك #${orderId} وتسليم ملفاتك بنجاح. شكراً لثقتك بمكتبة الحيالي ❤️`);
-    await say(env,o.telegram_id,'قيّم تجربتك معنا:',kb([[{text:'⭐ 1',callback_data:'s:rate:'+orderId+':1'},{text:'⭐ 2',callback_data:'s:rate:'+orderId+':2'},{text:'⭐ 3',callback_data:'s:rate:'+orderId+':3'},{text:'⭐ 4',callback_data:'s:rate:'+orderId+':4'},{text:'⭐ 5',callback_data:'s:rate:'+orderId+':5'}]]));
+    // The order is final now: confirmation messages are best-effort and must not turn a success into a failure.
+    try {
+      await say(env,o.telegram_id,`تم تأكيد طلبك #${orderId} وتسليم ملفاتك بنجاح. شكراً لثقتك بمكتبة الحيالي ❤️`);
+      await say(env,o.telegram_id,'قيّم تجربتك معنا:',kb([[{text:'⭐ 1',callback_data:'s:rate:'+orderId+':1'},{text:'⭐ 2',callback_data:'s:rate:'+orderId+':2'},{text:'⭐ 3',callback_data:'s:rate:'+orderId+':3'},{text:'⭐ 4',callback_data:'s:rate:'+orderId+':4'},{text:'⭐ 5',callback_data:'s:rate:'+orderId+':5'}]]));
+    } catch(e) { console.error('shopbot_confirm_message_failed',String(e?.message||'').slice(0,120)); }
     return 'تمت الموافقة والتسليم.';
   } catch(e) {
     await env.DB.prepare("UPDATE shop_delivery_attempts SET status='failed',error=? WHERE order_id=? AND status='started'").bind(String(e.message).slice(0,200),orderId).run();
     await env.DB.prepare("UPDATE shop_orders SET status='delivery_failed',delivery_error=?,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(String(e.message).slice(0,300),Date.now(),orderId).run();
-    if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}`);
+    if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}`).catch(()=>{});
     return 'فشل التسليم. سُجلت المحاولة ويمكن للإدارة إعادة المحاولة بعد التحقق.';
   } finally {
     await env.DB.prepare('DELETE FROM shop_delivery_locks WHERE order_id=? AND lock_token=?').bind(orderId,lockToken).run();
@@ -372,21 +399,49 @@ async function callback(env, cb) {
   else if(action==='referral') { const bot=String(env.SHOP_BOT_USERNAME||'').replace(/^@/,''); if(!bot) return say(env,chat,'رابط الدعوة غير مهيأ حالياً.'); await say(env,chat,'شارك رابطك مع أصدقائك وساهم في نشر مكتبة الحيالي: https://t.me/'+bot+'?start=ref_'+uid); }
   await tg(env,'answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
 }
+// Telegram only accepts secret tokens of 1-256 chars from [A-Za-z0-9_-]; require a reasonably long one.
+const validSecret = s => typeof s==='string' && /^[A-Za-z0-9_-]{16,256}$/.test(s);
+// Pending orders that never receive a receipt are cancelled and their coupon use is released.
+export async function expireStaleOrders(env, olderThanMs = 48*3600*1000, now = Date.now()) {
+  const stale=await env.DB.prepare("SELECT id,telegram_id FROM shop_orders WHERE status='pending' AND created_at<? ORDER BY id LIMIT 50").bind(now-olderThanMs).all();
+  let n=0;
+  for(const o of stale.results||[]) if(await transitionOrderAndReleaseCoupon(env,o.id,o.telegram_id,'pending','cancelled','expired_no_receipt')) n++;
+  return n;
+}
+// Atomic per-user fixed-window limiter backed by shop_rate_limits; false means the limit is exceeded.
+async function allowMessage(env, uid, limit = 30, windowMs = 60000) {
+  const t=Date.now();
+  const r=await env.DB.prepare(`INSERT INTO shop_rate_limits(telegram_id,bucket,event_count,window_started_at) VALUES(?,'msg',1,?)
+    ON CONFLICT(telegram_id,bucket) DO UPDATE SET
+      event_count=CASE WHEN window_started_at<=? THEN 1 ELSE event_count+1 END,
+      window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END
+    WHERE window_started_at<=? OR event_count<?
+    RETURNING event_count`).bind(uid,t,t-windowMs,t-windowMs,t-windowMs,limit).first();
+  return r!==null;
+}
 export async function setupShopWebhook(env,url) {
+  if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET) || !env.SHOP_TG_TOKEN) return new Response('ShopBot secrets are not configured',{status:503});
   if(!safeEqual(url.pathname,'/setup-shop/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
-  if(!env.SHOP_TG_TOKEN || !env.SHOP_TG_WEBHOOK_SECRET) return new Response('ShopBot secrets are not configured',{status:503});
   const hook=`${url.origin}/shop-tg/${env.SHOP_TG_WEBHOOK_SECRET}`;
   const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','callback_query']});
   return new Response(result ? 'ShopBot webhook registered. You can close this page.' : 'Webhook setup failed',{status:200});
 }
 export async function shopWebhook(req,env,url) {
+  if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET)) return new Response('not configured',{status:503});
   if(!safeEqual(url.pathname,'/shop-tg/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
-  if(req.headers.get('X-Telegram-Bot-Api-Secret-Token')!==env.SHOP_TG_WEBHOOK_SECRET) return new Response('forbidden',{status:403});
+  if(!safeEqual(req.headers.get('X-Telegram-Bot-Api-Secret-Token')||'',env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
   const update=await req.json().catch(()=>null);
   if(!update?.update_id) return new Response('bad update',{status:400});
   const claim=await env.DB.prepare('INSERT OR IGNORE INTO shop_webhook_updates(update_id,processed_at) VALUES(?,?)').bind(update.update_id,Date.now()).run();
   if(!claim.meta.changes) return new Response('ok');
   try {
+    // Flood protection and blocked users (the owner is exempt). Dropped silently with 200 so Telegram does not retry.
+    const sender=(update.message||update.callback_query)?.from;
+    if(sender?.id && String(sender.id)!==String(env.SHOP_OWNER_ID||'')) {
+      const blocked=await env.DB.prepare('SELECT blocked FROM shop_users WHERE telegram_id=?').bind(String(sender.id)).first();
+      if(blocked?.blocked) return new Response('ok');
+      if(!(await allowMessage(env,String(sender.id)))) return new Response('ok');
+    }
     if(update.message) {
       const m=update.message;
       if(m.from?.id) await user(env,m.from);
@@ -399,7 +454,7 @@ export async function shopWebhook(req,env,url) {
       }
       else if(m.reply_to_message && String(m.chat.id)===String(env.SHOP_OWNER_ID||'')) {
         const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
-        if(link) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text||m.caption||''));
+        if(link) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text||m.caption||''));
       }
       else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
@@ -414,12 +469,12 @@ export async function shopWebhook(req,env,url) {
       else if(String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         const support=await env.DB.prepare("SELECT active_mode FROM shop_users WHERE telegram_id=?").bind(String(m.from.id)).first();
         if(support?.active_mode==='support') {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+'):\\n'+esc(m.text||m.caption||'[مرفق]'));
+          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+'):\n'+esc(m.text||m.caption||'[مرفق]'));
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
           await say(env,m.chat.id,'وصلت رسالتك للدعم. سنرد عليك هنا.');
         } else if(m.text && !m.text.startsWith('/')) {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة من '+esc(m.from.first_name||'عميل')+':\\n'+esc(m.text));
+          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة من '+esc(m.from.first_name||'عميل')+':\n'+esc(m.text));
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await say(env,m.chat.id,'وصلت رسالتك للإدارة.');
         }
@@ -427,17 +482,22 @@ export async function shopWebhook(req,env,url) {
       else if(m.text?.startsWith('/')) {
         if(String(m.from?.id)!==String(env.SHOP_OWNER_ID||'')) await say(env,m.chat.id,'الأمر غير متاح.');
         else {
-          const [command,...args]=(m.text||'').trim().split(/\\s+/);
-          if(command==='/help') await say(env,m.chat.id,'<b>أوامر الإدارة</b>\\n/pending — الطلبات قيد المراجعة\\n/stats — إحصائيات المتجر\\n/coupon CODE PERCENT MAX — إنشاء كوبون');
-          else if(command==='/pending') {
+          const [command,...args]=(m.text||'').trim().split(/\s+/);
+          if(command==='/help') await say(env,m.chat.id,'<b>أوامر الإدارة</b>\n/pending — الطلبات قيد المراجعة\n/stats — إحصائيات المتجر\n/coupon CODE PERCENT MAX — إنشاء كوبون\n/receipt ID — إعادة إرسال إيصال طلب قيد المراجعة');
+          else if(command==='/receipt') {
+            const id=Number(args[0]);
+            const r=Number.isSafeInteger(id)?await env.DB.prepare("SELECT id,telegram_id,total_usd_cents,receipt_file_id FROM shop_orders WHERE id=? AND status IN ('review','delivery_failed') AND receipt_file_id IS NOT NULL").bind(id).first():null;
+            if(!r) await say(env,m.chat.id,'لا يوجد إيصال لهذا الطلب أو أنه ليس قيد المراجعة.');
+            else if(!(await notifyOwnerReceipt(env,r.id,r.receipt_file_id,r.total_usd_cents,r.telegram_id))) await say(env,m.chat.id,'تعذّر إرسال الإيصال، أعد المحاولة.');
+          } else if(command==='/pending') {
             const q=await env.DB.prepare("SELECT id,telegram_id,total_usd_cents,status FROM shop_orders WHERE status IN ('pending','review','delivery_failed') ORDER BY created_at LIMIT 20").all();
-            await say(env,m.chat.id,q.results?.length?q.results.map(o=>`#${o.id} · ${o.status} · ${money(o.total_usd_cents)} · ${o.telegram_id}`).join('\\n'):'لا توجد طلبات معلقة.');
+            await say(env,m.chat.id,q.results?.length?q.results.map(o=>`#${o.id} · ${o.status} · ${money(o.total_usd_cents)} · ${o.telegram_id}`).join('\n'):'لا توجد طلبات معلقة.');
           } else if(command==='/stats') {
             const q=await env.DB.prepare("SELECT COUNT(*) total, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) approved, SUM(CASE WHEN status IN ('pending','review','delivery_failed') THEN 1 ELSE 0 END) open, SUM(CASE WHEN status='approved' THEN total_usd_cents ELSE 0 END) revenue FROM shop_orders").first();
-            await say(env,m.chat.id,`<b>إحصائيات المتجر</b>\\nكل الطلبات: ${q.total||0}\\nالمكتملة: ${q.approved||0}\\nالمعلقة: ${q.open||0}\\nالإيراد المسجل: ${money(q.revenue||0)}`);
+            await say(env,m.chat.id,`<b>إحصائيات المتجر</b>\nكل الطلبات: ${q.total||0}\nالمكتملة: ${q.approved||0}\nالمعلقة: ${q.open||0}\nالإيراد المسجل: ${money(q.revenue||0)}`);
           } else if(command==='/coupon') {
             const [code,percentRaw,maxRaw]=args, percent=Number(percentRaw), max=Number(maxRaw??-1);
-            if(!/^[A-Z0-9_-]{3,20}$/.test(code||'')||!Number.isInteger(percent)||percent<1||percent>90||!Number.isInteger(max)||max===0||max< -1) await say(env,m.chat.id,'الصيغة: /coupon CODE PERCENT MAX\\nمثال: /coupon SAVE10 10 100\\nاستخدم -1 لعدد غير محدود.');
+            if(!/^[A-Z0-9_-]{3,20}$/.test(code||'')||!Number.isInteger(percent)||percent<1||percent>90||!Number.isInteger(max)||max===0||max< -1) await say(env,m.chat.id,'الصيغة: /coupon CODE PERCENT MAX\nمثال: /coupon SAVE10 10 100\nاستخدم -1 لعدد غير محدود.');
             else {
               await env.DB.prepare("INSERT INTO shop_coupons(code,percent,max_uses,used_count,expires_at,active,created_at,created_by) VALUES(?,?,?,0,0,1,?,?) ON CONFLICT(code) DO UPDATE SET percent=excluded.percent,max_uses=excluded.max_uses,active=1").bind(code.toUpperCase(),percent,max,Date.now(),String(m.from.id)).run();
               await say(env,m.chat.id,`تم إنشاء/تحديث الكوبون ${esc(code.toUpperCase())} بخصم ${percent}%.`);
