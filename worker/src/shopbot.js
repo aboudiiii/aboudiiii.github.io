@@ -252,9 +252,21 @@ async function receiveReceipt(env, m) {
   return true;
 }
 async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
+  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
+
+  // Send a copy to the private receipts channel. Failure here must not block owner review.
+  if(env.SHOP_RECEIPTS_CHANNEL_ID) {
+    try {
+      await tg(env,'sendPhoto',{chat_id:env.SHOP_RECEIPTS_CHANNEL_ID,photo:fileId,caption});
+    } catch(e) {
+      console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
+    }
+  }
+
+  // Keep approval controls in the owner's private chat only.
   if(!env.SHOP_OWNER_ID) return false;
   try {
-    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption:`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
     return true;
   } catch(e) {
     console.error('shopbot_owner_receipt_failed',String(e?.message||'').slice(0,120));
