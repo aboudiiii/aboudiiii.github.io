@@ -493,10 +493,7 @@ export async function shopWebhook(req,env,url) {
         if(match && match[1]!==String(m.from.id)) await env.DB.prepare('UPDATE shop_users SET referral_code=COALESCE(referral_code,?),updated_at=? WHERE telegram_id=? AND referral_code IS NULL').bind(match[1],Date.now(),String(m.from.id)).run();
         await home(env,m.chat.id);
       }
-      else if(m.reply_to_message && String(m.chat.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && String(m.from?.id||'')===String(env.SHOP_OWNER_ID||'')) {
-        const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
-        if(link) {\n          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text||m.caption||''));\n          else await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});\n        }
-      }
+      
       else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
         await say(env,m.chat.id,'تم الإلغاء.');
@@ -549,6 +546,17 @@ export async function shopWebhook(req,env,url) {
               await say(env,m.chat.id,`تم إنشاء/تحديث الكوبون ${esc(code.toUpperCase())} بخصم ${percent}%.`);
             }
           } else await say(env,m.chat.id,'أمر غير معروف. أرسل /help.');
+        }
+      }
+    }
+    if(update.channel_post) {
+      const m=update.channel_post;
+      // Only replies to mapped support messages in the configured private channel are forwarded.
+      if(String(m.chat?.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && m.reply_to_message) {
+        const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
+        if(link) {
+          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text||m.caption||''));
+          else await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
         }
       }
     }
