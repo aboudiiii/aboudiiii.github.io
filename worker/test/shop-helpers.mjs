@@ -66,7 +66,7 @@ export function installTelegram({ fail } = {}) {
 export function shopEnv(over = {}) {
   const DB = shopD1();
   const SHOP_FILES = fakeR2();
-  return { DB, SHOP_FILES, SHOP_TG_TOKEN: TOKEN, SHOP_TG_WEBHOOK_SECRET: SECRET, SHOP_OWNER_ID: OWNER, SHOP_RECEIPTS_CHANNEL_ID: RECEIPTS_CHANNEL, SHOP_READER_URL: 'https://reader.test', SHOP_PAYMENT_INSTRUCTIONS: 'pay-instructions', SHOP_BOT_USERNAME: 'TestShopBot', RATE_SALT: 's', ALLOWED_ORIGINS: 'https://aboudiiii.github.io', ...over };
+  return { DB, SHOP_FILES, SHOP_TG_TOKEN: TOKEN, SHOP_TG_WEBHOOK_SECRET: SECRET, SHOP_OWNER_ID: OWNER, SHOP_RECEIPTS_CHANNEL_ID: RECEIPTS_CHANNEL, STAGING: 'true', SHOP_READER_URL: 'https://reader.test', SHOP_PAYMENT_INSTRUCTIONS: 'pay-instructions', SHOP_BOT_USERNAME: 'TestShopBot', RATE_SALT: 's', ALLOWED_ORIGINS: 'https://aboudiiii.github.io', ...over };
 }
 
 let updateId = 1;
