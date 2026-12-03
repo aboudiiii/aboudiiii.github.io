@@ -121,7 +121,8 @@ test('the repository migrations are sequential, correctly named and the shop one
   assert.ok(files.at(-1).startsWith('0012_'), 'shared cart and currency migration is last');
   files.forEach((f, i) => assert.equal(Number(f.slice(0, 4)), i + 1, f));
   assert.ok(files[3].startsWith('0004_shopbot'));
-  assert.ok(files.at(-1).startsWith('0011_'));
+  assert.ok(files.at(-2).startsWith('0011_'));
+  assert.ok(files.at(-1).startsWith('0012_shared_cart_and_currency'));
 });
 
 test('sha256Of ignores CRLF vs LF so Windows and CI compute the same value; real migration hashes are stable', () => {
