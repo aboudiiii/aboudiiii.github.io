@@ -8,6 +8,7 @@ import worker from '../src/index.js';
 export const TOKEN = '123456:TEST_SHOP_TOKEN';
 export const SECRET = 'test_secret_0123456789abcdef';
 export const OWNER = '900';
+export const RECEIPTS_CHANNEL = '-1003943704540';
 
 export function shopD1() {
   const db = new DatabaseSync(':memory:');
@@ -65,7 +66,7 @@ export function installTelegram({ fail } = {}) {
 export function shopEnv(over = {}) {
   const DB = shopD1();
   const SHOP_FILES = fakeR2();
-  return { DB, SHOP_FILES, SHOP_TG_TOKEN: TOKEN, SHOP_TG_WEBHOOK_SECRET: SECRET, SHOP_OWNER_ID: OWNER, SHOP_READER_URL: 'https://reader.test', SHOP_PAYMENT_INSTRUCTIONS: 'pay-instructions', SHOP_BOT_USERNAME: 'TestShopBot', RATE_SALT: 's', ALLOWED_ORIGINS: 'https://aboudiiii.github.io', ...over };
+  return { DB, SHOP_FILES, SHOP_TG_TOKEN: TOKEN, SHOP_TG_WEBHOOK_SECRET: SECRET, SHOP_OWNER_ID: OWNER, SHOP_RECEIPTS_CHANNEL_ID: RECEIPTS_CHANNEL, SHOP_READER_URL: 'https://reader.test', SHOP_PAYMENT_INSTRUCTIONS: 'pay-instructions', SHOP_BOT_USERNAME: 'TestShopBot', RATE_SALT: 's', ALLOWED_ORIGINS: 'https://aboudiiii.github.io', ...over };
 }
 
 let updateId = 1;
@@ -76,7 +77,7 @@ export function webhook(env, update, { secret = SECRET, header = SECRET, path } 
 }
 export const sendText = (env, from, text, extra = {}) => webhook(env, { message: { message_id: 5, text, from: { id: from, first_name: 'U' + from, username: 'user' + from }, chat: { id: from }, ...extra } });
 export const sendPhoto = (env, from) => webhook(env, { message: { message_id: 6, from: { id: from, first_name: 'U' }, chat: { id: from }, photo: [{ file_id: 'small', file_unique_id: 'us' }, { file_id: 'RECEIPT_' + from, file_unique_id: 'u' + from }] } });
-export const press = (env, from, data, chatId = from) => webhook(env, { callback_query: { id: 'cb' + updateId, from: { id: from, first_name: 'U' + from, username: 'user' + from }, data, message: { chat: { id: chatId }, message_id: 7 } } });
+export const press = (env, from, data, chatId = (/^s:(approve|reject):/.test(data) && String(from) === OWNER ? (env.SHOP_RECEIPTS_CHANNEL_ID || RECEIPTS_CHANNEL) : from)) => webhook(env, { callback_query: { id: 'cb' + updateId, from: { id: from, first_name: 'U' + from, username: 'user' + from }, data, message: { chat: { id: chatId }, message_id: 7 } } });
 
 export function signInitData(user, { token = TOKEN, authDate = Math.floor(Date.now() / 1000) } = {}) {
   const p = new URLSearchParams({ auth_date: String(authDate), query_id: 'AAA', user: JSON.stringify(user) });
