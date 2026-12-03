@@ -1,6 +1,20 @@
 # Staging setup guide
 
-**Status: nothing below has been executed.** Every command that creates, writes or deploys something needs your explicit approval first. Architecture decision (see `STAGING_ARCHITECTURE.md` §4): **staging lives in its own, separate Cloudflare account.** Run commands from `worker/` in PowerShell. Never put a token or secret in chat, Git or a log: secrets are typed only at wrangler's hidden prompt.
+**Status: steps 1-9 below have been executed for staging (see the verified status table).** Every command that creates, writes or deploys something needs your explicit approval first. Architecture decision (see `STAGING_ARCHITECTURE.md` §4): **staging lives in its own, separate Cloudflare account.** Run commands from `worker/` in PowerShell. Never put a token or secret in chat, Git or a log: secrets are typed only at wrangler's hidden prompt.
+
+## Verified staging status (2026-12-03, from command output)
+
+| Item | State |
+|---|---|
+| Staging Cloudflare account | exists, separate from production (account IDs differ; `[env.staging] account_id` is pinned) |
+| D1 `hayali-staging` | exists; id matches `wrangler.toml`; migrations 0001-0012 applied (0012 applied to staging only); synthetic seed present (16 products, 7 countries, environment marker `staging`); `usd_iqd_rate` = 1500 |
+| R2 `hayali-shop-files-staging` | exists; 534/534 expected objects verified (read-only check) |
+| Worker `hayali-reviews-staging` | deployed with `--env staging` from main `2c0c8cc`; no cron triggers; bindings are staging-only |
+| Secret names configured | `SHOP_TG_TOKEN`, `SHOP_TG_WEBHOOK_SECRET`, `SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`, `SHOP_RECEIPTS_CHANNEL_ID`, `RATE_SALT`, `BOT_API_KEY`; also `SHOP_DIAGNOSTIC_SECRET` (not read by any repository code; purpose to be confirmed by the owner before removal) |
+| Telegram webhook | NOT yet verified: registration needs the secret in the URL (`/setup-shop/<secret>`), so only the owner can do it; then check with `getWebhookInfo`. Update this row after that check |
+| Production | untouched: no migration, deploy, secret, webhook or data change |
+
+Where the rest of this document says a resource is "to create" or "placeholder", read it as historical; the table above is current.
 
 ## 0. Safety rules for the whole procedure
 - Staging commands carry `--env staging` (or an explicit `-staging` name). If a command would mention `hayali`, `hayali-shop-files` or `hayali-reviews` without `-staging`, stop.
