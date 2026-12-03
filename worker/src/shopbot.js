@@ -155,7 +155,26 @@ async function createOrder(env, chat, uid, size) {
   // The customer sees only the order confirmation, the ZainCash destination, and a support option.
   // Admin order details and receipt controls are handled in the private receipts channel.
   try {
-    const paymentText=env.STAGING==='true'\n      ? `تم تسجيل طلبك بنجاح للاختبار ✅\\nرقم الطلب: <b>#${oid}</b>\\nالمبلغ التجريبي: <b>${money(total)}</b>\\n\\n<b>TEST MODE - NO REAL PAYMENT.</b>\\nهذا طلب اختبار على النسخة التجريبية. لا تحوّل أي أموال ولا ترسل دفعة حقيقية.`\n      : `تم تسجيل طلبك بنجاح ✅\\nرقم الطلب: <b>#${oid}</b>\\nالمبلغ المطلوب: <b>${money(total)}</b>\\n\\nحوّل المبلغ عبر زين كاش إلى الرقم:\\n<b>07807958727</b>\\n\\nبعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.`;\n    await say(env,chat,paymentText,kb([[{text:'💬 ما عندي زين كاش — أريد أتواصل',callback_data:'s:support'}]]));
+    const paymentText = env.STAGING === 'true'
+      ? [
+          'تم تسجيل طلبك بنجاح للاختبار ✅',
+          `رقم الطلب: <b>#${oid}</b>`,
+          `المبلغ التجريبي: <b>${money(total)}</b>`,
+          '',
+          '<b>TEST MODE - NO REAL PAYMENT.</b>',
+          'هذا طلب اختبار على النسخة التجريبية. لا تحوّل أي أموال ولا ترسل دفعة حقيقية.'
+        ].join('\n')
+      : [
+          'تم تسجيل طلبك بنجاح ✅',
+          `رقم الطلب: <b>#${oid}</b>`,
+          `المبلغ المطلوب: <b>${money(total)}</b>`,
+          '',
+          'حوّل المبلغ عبر زين كاش إلى الرقم:',
+          '<b>07807958727</b>',
+          '',
+          'بعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.'
+        ].join('\n');
+    await say(env, chat, paymentText, kb([[{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
 }
 async function showSamples(env,chat,uid) {
