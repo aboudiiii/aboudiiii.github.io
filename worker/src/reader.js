@@ -9,6 +9,7 @@ async function hmac(keyBytes,value) {
 const sha256 = async value => hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
 const SESSION_MS = 15 * 60 * 1000;
 
+// The purchase entitlement is permanent while the order remains approved; only each browser token expires.
 // A reader session is allowed for an approved order. It is also allowed while the owner's
 // approval is still being finalised (status review/delivery_failed) but only for a product whose
 // reader link was already delivered by the approval flow, so the link works the moment it arrives.

@@ -1,5 +1,5 @@
 (function(){
-var IQD_RATE=1500; // approximate dollar rate in Iraqi dinar; keep equal to USD_IQD in the bot config
+var IQD_RATE=1500; // temporary display fallback; replaced by the Worker public config when available
 var P={
  y:{p:3.33,img:"python_cover",ar:"تعلّم بايثون من الصفر (٥٣ صفحة)",en:"Learn Python from Scratch (53 pages)",
     d_ar:"كتاب شرح مفصّل لتعلّم بايثون للمبتدئين بلهجة بسيطة: تثبيت وأول برنامج، ثم الأساسيات خطوة خطوة بأمثلة وتمارين. نسخة PDF بحجم A4 للقراءة على الجوال والحاسوب أو الطباعة.",d_en:"A detailed book for beginners to learn Python in a simple, friendly style: setup and your first program, then the fundamentals step by step with examples and exercises. An A4 PDF for phone, computer or print.",
@@ -115,7 +115,7 @@ function refresh(){
  var c=calc(), t=text(c);
  totalEl.textContent="$"+c.total; var ti=document.getElementById("totaliqd"); ti.textContent=c.total?("≈ "+iq(c.total)+(L()==="ar"?" دينار عراقي":" IQD")):""; msg.textContent=t;
  saveEl.textContent=c.saved?((L()==="ar"?"وفّرت ":"You save ")+"⁦$"+c.saved+"⁩ — "+c.deal):"";
- var sk=sizeVal()==="A4 + Letter"?"both":sizeVal(); tg.href="https://t.me/SmartZaki_Bot?start="+(c.sel.length?"o_"+c.sel.join("-")+"_"+sk:"web");
+ var sk=sizeVal()==="A4 + Letter"?"both":sizeVal(); tg.href="https://t.me/SmartZaki_Bot?start=web"; tg.setAttribute("data-cart-size",sk);
  [].forEach.call(document.querySelectorAll("[data-name]"),function(n){n.textContent=P[n.getAttribute("data-name")][L()]});
  bar.classList.toggle("on",c.sel.length>0);
  cartn.textContent=c.sel.length+(L()==="ar"?" في الطلب":" in order"); cartt.textContent="$"+c.total;
@@ -130,6 +130,21 @@ function go(){var any=document.querySelector("#items input:checked"),b=document.
  else document.getElementById("c_"+k).checked=true;
  refresh();go()})});
 boxes.forEach(function(b){b.addEventListener("change",refresh)});
+// A one-time, server-validated cart token bridges the website cart into Telegram.
+if(tg)tg.addEventListener("click",function(e){
+ var c=calc(); if(!c.sel.length)return;
+ if(!API)return; // no Worker configured: keep the plain Telegram link working
+ e.preventDefault();
+ tg.setAttribute("aria-busy","true");
+ fetch(API+"/api/shop/cart/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:c.sel,size:tg.getAttribute("data-cart-size")||"A4"})})
+ .then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw new Error(j.error||"cart_failed");return j})})
+ .then(function(j){location.href="https://t.me/SmartZaki_Bot?start=cart_"+encodeURIComponent(j.token)})
+ .catch(function(){st.textContent=L()==="ar"?"لم نتمكن من نقل السلة. أعد المحاولة بعد قليل.":"Could not transfer the cart. Please try again."})
+ .finally(function(){tg.removeAttribute("aria-busy")});
+});
+// Keep the dual-currency display rate centrally controlled by D1, not duplicated in the page.
+if(API)fetch(API+"/api/shop/config",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("config");return r.json()}).then(function(j){if(j.ok&&Number.isFinite(Number(j.usdIqdRate))&&j.usdIqdRate>=100&&j.usdIqdRate<=100000){IQD_RATE=Number(j.usdIqdRate);refresh();}}).catch(function(){});
+
 [].forEach.call(document.querySelectorAll('input[name="size"]'),function(r){r.addEventListener("change",refresh)});
 document.getElementById("copy").addEventListener("click",function(){
  var t=text(calc());

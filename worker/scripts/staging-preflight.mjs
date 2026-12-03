@@ -48,7 +48,7 @@ export function commands(tomlText) {
     ['1. create the staging D1 database (copy the printed database_id into wrangler.toml [[env.staging.d1_databases]])', `${w} d1 create ${db}`],
     ['2. create the staging R2 bucket (private, no public access)', `${w} r2 bucket create ${bucket}`],
     ['3. re-run the preflight with the real ids', 'node scripts/staging-preflight.mjs --require-provisioned'],
-    ['4. apply migrations 0001-0011 to STAGING ONLY', `${w} d1 migrations apply DB --env staging --remote`],
+    ['4. apply migrations 0001-0012 to STAGING ONLY', `${w} d1 migrations apply DB --env staging --remote`],
     ['5. seed synthetic fixtures (staging only)', `${w} d1 execute DB --env staging --remote --file staging/seed.sql`],
     ['6. upload synthetic assets (dry run first, then --execute)', 'node scripts/staging-assets.mjs --out "<local folder outside the repo>"  and  node scripts/staging-assets.mjs --upload --execute'],
     ['7. verify staging R2 (read-only)', `node scripts/verify-r2-assets.mjs --bucket ${bucket}`],

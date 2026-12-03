@@ -1,10 +1,19 @@
 import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { safeEqual } from './util.js';
 import { mirrorShopOrder } from './shoplink.js';
+import { redeemCartSession } from './shopcart.js';
 
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) * multiplier / 100).toFixed(2);
+const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 200 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 200 : 0));
+async function moneyDual(env,n,multiplier=1) {
+  const row=await env.DB.prepare("SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").first();
+  const rate=Number(row?.setting_value);
+  const safeRate=Number.isFinite(rate)&&rate>=100&&rate<=100000?rate:1500;
+  const iqd=Math.round((Number(n||0)*multiplier/100*safeRate)/250)*250;
+  return `${money(n,multiplier)} · ${iqd.toLocaleString('en-US')} IQD`;
+}
 async function tg(env, method, payload) {
   const r = await fetch(API(env, method), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload) });
   const j = await r.json().catch(()=>({}));
@@ -64,7 +73,7 @@ async function showCategory(env, chat, section) {
   const selectedUser=await env.DB.prepare('SELECT country FROM shop_users WHERE telegram_id=?').bind(String(chat)).first();
   const priceMultiplier=await countryMultiplier(env,selectedUser?.country);
   if(!list.length) return say(env,chat,'لا توجد منتجات متاحة حالياً.');
-  const rows=list.map(p=>[{text:`${p.title_ar} — ${money(p.price_usd_cents,priceMultiplier)}`,callback_data:'s:p:'+p.product_key}]);
+  const rows=await Promise.all(list.map(async p=>[{text:`${p.title_ar} — ${await moneyDual(env,p.price_usd_cents,priceMultiplier)}`,callback_data:'s:p:'+p.product_key}]));
   rows.push([{text:'⬅️ الأقسام',callback_data:'s:home'}]);
   return say(env,chat,'اختر المنتج لعرض التفاصيل:',kb(rows));
 }
@@ -78,31 +87,42 @@ async function showProduct(env, chat, id, uid) {
   const desc=p.description_ar||'ملف رقمي قابل للتنزيل بعد تأكيد الدفع.';
   const u=await env.DB.prepare('SELECT country FROM shop_users WHERE telegram_id=?').bind(uid).first();
   const priceMultiplier=await countryMultiplier(env,u?.country);
-  return say(env,chat,`<b>${esc(p.title_ar)}</b>\n\n${esc(desc)}\n\nالسعر: <b>${money(p.price_usd_cents,priceMultiplier)}</b>`,kb(rows));
+  return say(env,chat,`<b>${esc(p.title_ar)}</b>\n\n${esc(desc)}\n\nالسعر: <b>${await moneyDual(env,p.price_usd_cents,priceMultiplier)}</b>`,kb(rows));
 }
 async function cart(env, chat, uid) {
-  const u=await env.DB.prepare('SELECT selected_items,country FROM shop_users WHERE telegram_id=?').bind(uid).first();
+  const u=await env.DB.prepare('SELECT selected_items,country,paper_size,coupon_code FROM shop_users WHERE telegram_id=?').bind(uid).first();
   const ids=JSON.parse(u?.selected_items||'[]');
   if(!ids.length) return say(env,chat,'سلتك فارغة حالياً.',kb([[{text:'🛍 تصفح المنتجات',callback_data:'s:home'}]]));
   const marks=ids.map(()=>'?').join(',');
   const r=await env.DB.prepare(`SELECT product_key,title_ar,price_usd_cents FROM shop_products WHERE product_key IN (${marks}) AND active=1`).bind(...ids).all();
-  const items=r.results||[], total=items.reduce((a,p)=>a+p.price_usd_cents,0);
+  const items=r.results||[], subtotal=items.reduce((a,p)=>a+p.price_usd_cents,0);
+  const automaticDiscount=automaticBundleDiscount(ids,subtotal);
+  let couponDiscount=0;
+  if(u?.coupon_code) {
+    const cp=await env.DB.prepare("SELECT percent FROM shop_coupons WHERE code=? AND active=1 AND (expires_at=0 OR expires_at>?) AND (max_uses<0 OR used_count<max_uses)").bind(u.coupon_code,Date.now()).first();
+    if(cp) couponDiscount=Math.round((subtotal-automaticDiscount)*Number(cp.percent||0)/100);
+  }
+  const discount=automaticDiscount+couponDiscount,total=Math.max(0,subtotal-discount);
   const priceMultiplier=await countryMultiplier(env,u?.country);
   const rows=items.map(p=>[{text:'❌ '+p.title_ar,callback_data:'s:toggle:'+p.product_key}]);
   rows.push([{text:'إتمام الطلب',callback_data:'s:checkout'}],[{text:'إفراغ السلة',callback_data:'s:clear'},{text:'متابعة التسوق',callback_data:'s:home'}]);
-  return say(env,chat,items.map(p=>esc(p.title_ar)+' — '+money(p.price_usd_cents,priceMultiplier)).join('\n')+`\n\nالإجمالي: <b>${money(total,priceMultiplier)}</b>`,kb(rows));
+  const summary=(automaticDiscount?`\nخصم الحزم: <b>-${await moneyDual(env,automaticDiscount,priceMultiplier)}</b>`:'')+(couponDiscount?`\nخصم الكوبون: <b>-${await moneyDual(env,couponDiscount,priceMultiplier)}</b>`:'');
+  const sizeLine=u?.paper_size?`\nالحجم: ${esc(u.paper_size)}`:'';
+  const itemLines=await Promise.all(items.map(async p=>esc(p.title_ar)+' — '+await moneyDual(env,p.price_usd_cents,priceMultiplier)));
+  return say(env,chat,itemLines.join('\n')+summary+sizeLine+`\n\nالإجمالي: <b>${await moneyDual(env,total,priceMultiplier)}</b>`,kb(rows));
 }
 async function orders(env, chat, uid) {
   const r=await env.DB.prepare('SELECT id,total_usd_cents,status,created_at FROM shop_orders WHERE telegram_id=? ORDER BY id DESC LIMIT 10').bind(uid).all();
   if(!r.results?.length) return say(env,chat,'لا توجد طلبات سابقة.');
-  const lines=r.results.map(o=>`#${o.id} · ${money(o.total_usd_cents)} · ${o.status}`);
+  const lines=await Promise.all(r.results.map(async o=>`#${o.id} · ${await moneyDual(env,o.total_usd_cents)} · ${o.status}`));
   const rows=r.results.filter(o=>['pending','review'].includes(o.status)).map(o=>[{text:`إلغاء الطلب #${o.id}`,callback_data:'s:cancelorder:'+o.id}]);
   return say(env,chat,'<b>طلباتك الأخيرة</b>\n'+lines.join('\n'),rows.length?kb(rows):undefined);
 }
 async function checkout(env, chat, uid) {
-  const u=await env.DB.prepare('SELECT selected_items,country,coupon_code FROM shop_users WHERE telegram_id=?').bind(uid).first();
+  const u=await env.DB.prepare('SELECT selected_items,country,coupon_code,web_cart_size FROM shop_users WHERE telegram_id=?').bind(uid).first();
   const ids=JSON.parse(u?.selected_items||'[]');
   if(!ids.length) return say(env,chat,'السلة فارغة.');
+  if(['A4','Letter','both'].includes(u.web_cart_size)) return createOrder(env,chat,uid,u.web_cart_size);
   return say(env,chat,'اختر حجم الملفات:',kb([[{text:'A4',callback_data:'s:size:A4'},{text:'Letter',callback_data:'s:size:Letter'}],[{text:'النسختان',callback_data:'s:size:both'}],[{text:'إلغاء',callback_data:'s:cart'}]]));
 }
 async function createOrder(env, chat, uid, size) {
@@ -117,11 +137,14 @@ async function createOrder(env, chat, uid, size) {
   const actualSize=items.some(x=>x.is_single)?'A4':size;
   const subtotal=items.reduce((n,p)=>n+p.price_usd_cents,0);
   const priceMultiplier=await countryMultiplier(env,u?.country);
-  let discount=0, couponCode=null;
+  // Keep the website's two automatic bundle deals authoritative on the server.
+  const automaticDiscount=automaticBundleDiscount(ids,subtotal);
+  let couponDiscount=0, couponCode=null;
   if(u.coupon_code) {
     const cp=await env.DB.prepare("SELECT percent FROM shop_coupons WHERE code=? AND active=1 AND (expires_at=0 OR expires_at>?) AND (max_uses<0 OR used_count<max_uses)").bind(u.coupon_code,Date.now()).first();
-    if(cp) { discount=Math.round(subtotal*Number(cp.percent||0)/100); couponCode=u.coupon_code; }
+    if(cp) { couponDiscount=Math.round((subtotal-automaticDiscount)*Number(cp.percent||0)/100); couponCode=u.coupon_code; }
   }
+  const discount=automaticDiscount+couponDiscount;
   const discountedSubtotal=Math.max(0,subtotal-discount);
   const total=Math.round(discountedSubtotal*priceMultiplier);
   const now=Date.now();
@@ -140,7 +163,7 @@ async function createOrder(env, chat, uid, size) {
       .bind(candidate,uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code??null,now,now,uid,cartRaw,couponCode,couponCode,now)];
     if(couponCode) stmts.push(env.DB.prepare('UPDATE shop_coupons SET used_count=used_count+1 WHERE code=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=? AND coupon_code=?)').bind(couponCode,candidate,couponCode));
     for(const it of items) stmts.push(env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM shop_orders WHERE id=?)').bind(candidate,it.product_key,it.price_usd_cents,candidate));
-    stmts.push(env.DB.prepare("UPDATE shop_users SET selected_items='[]',coupon_code=NULL,updated_at=? WHERE telegram_id=? AND selected_items=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=?)").bind(now,uid,cartRaw,candidate));
+    stmts.push(env.DB.prepare("UPDATE shop_users SET selected_items='[]',coupon_code=NULL,web_cart_size=NULL,updated_at=? WHERE telegram_id=? AND selected_items=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=?)").bind(now,uid,cartRaw,candidate));
     let res;
     try { res=await env.DB.batch(stmts); }
     catch(e) { if(/UNIQUE|constraint/i.test(String(e?.message||''))&&attempt<2) continue; throw e; } // id raced with another order: nothing was written, pick a fresh id
@@ -159,7 +182,7 @@ async function createOrder(env, chat, uid, size) {
       ? [
           'تم تسجيل طلبك بنجاح للاختبار ✅',
           `رقم الطلب: <b>#${oid}</b>`,
-          `المبلغ التجريبي: <b>${money(total)}</b>`,
+          `المبلغ التجريبي: <b>${await moneyDual(env,total)}</b>`,
           '',
           '<b>TEST MODE - NO REAL PAYMENT.</b>',
           'هذا طلب اختبار على النسخة التجريبية. لا تحوّل أي أموال ولا ترسل دفعة حقيقية.'
@@ -167,7 +190,7 @@ async function createOrder(env, chat, uid, size) {
       : [
           'تم تسجيل طلبك بنجاح ✅',
           `رقم الطلب: <b>#${oid}</b>`,
-          `المبلغ المطلوب: <b>${money(total)}</b>`,
+          `المبلغ المطلوب: <b>${await moneyDual(env,total)}</b>`,
           '',
           esc(env.SHOP_PAYMENT_INSTRUCTIONS || 'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.'),
           '',
@@ -296,7 +319,7 @@ async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
     console.error('shopbot_receipts_channel_missing');
     return false;
   }
-  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
+  const caption=`إيصال الطلب #${orderId} — ${await moneyDual(env,totalCents)} — العميل ${uid}`;
   try {
     // The only receipt destination. Approval/rejection controls live on this channel post.
     await tg(env,'sendPhoto',{chat_id:channel,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
@@ -438,11 +461,11 @@ async function callback(env, cb) {
       await home(env,chat);
     }
   }
-  else if(action==='clear') { await env.DB.prepare("UPDATE shop_users SET selected_items='[]' WHERE telegram_id=?").bind(uid).run(); await cart(env,chat,uid); }
+  else if(action==='clear') { await env.DB.prepare("UPDATE shop_users SET selected_items='[]',web_cart_size=NULL WHERE telegram_id=?").bind(uid).run(); await cart(env,chat,uid); }
   else if(action==='toggle') {
     const p=data[2], row=await env.DB.prepare('SELECT selected_items FROM shop_users WHERE telegram_id=?').bind(uid).first(), a=JSON.parse(row?.selected_items||'[]');
     const next=a.includes(p)?a.filter(x=>x!==p):[...a,p].slice(0,20);
-    await env.DB.prepare('UPDATE shop_users SET selected_items=?,updated_at=? WHERE telegram_id=?').bind(JSON.stringify(next),Date.now(),uid).run();
+    await env.DB.prepare('UPDATE shop_users SET selected_items=?,web_cart_size=NULL,updated_at=? WHERE telegram_id=?').bind(JSON.stringify(next),Date.now(),uid).run();
     await showProduct(env,chat,p,uid);
   } else if(action==='size') await createOrder(env,chat,uid,data[2]);
   else if(action==='lang') {
@@ -485,6 +508,8 @@ export async function setupShopWebhook(env,url) {
   const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','channel_post','callback_query']});
   return new Response(result ? 'ShopBot webhook registered. You can close this page.' : 'Webhook setup failed',{status:200});
 }
+
+
 export async function shopWebhook(req,env,url) {
   if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET)) return new Response('not configured',{status:503});
   if(!safeEqual(url.pathname,'/shop-tg/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
@@ -508,8 +533,27 @@ export async function shopWebhook(req,env,url) {
       else if(/^\/start/.test(m.text||'')) {
         const payload=(m.text||'').trim().split(/\s+/,2)[1]||'';
         const match=payload.match(/^ref_(\d{5,20})$/);
+        const cartMatch=payload.match(/^cart_([a-f0-9]{48})$/);
+        const productMatch=payload.match(/^o_([a-z0-9_-]{1,12})_(A4|Letter|both)$/i);
         if(match && match[1]!==String(m.from.id)) await env.DB.prepare('UPDATE shop_users SET referral_code=COALESCE(referral_code,?),updated_at=? WHERE telegram_id=? AND referral_code IS NULL').bind(match[1],Date.now(),String(m.from.id)).run();
-        await home(env,m.chat.id);
+        if(cartMatch) {
+          const redeemed=await redeemCartSession(env,cartMatch[1],String(m.from.id));
+          if(redeemed.ok) {
+            await say(env,m.chat.id,'تم نقل سلة موقع مكتبة الحيالي إلى حسابك بنجاح 🛒');
+            await cart(env,m.chat.id,String(m.from.id));
+          } else {
+            await say(env,m.chat.id,'تعذّر استلام السلة؛ ربما انتهت صلاحيتها أو استُخدمت مسبقاً. يمكنك اختيار المنتجات من هنا.');
+            await home(env,m.chat.id);
+          }
+        } else if(productMatch) {
+          const key=productMatch[1].toLowerCase(), size=productMatch[2];
+          const active=await env.DB.prepare('SELECT product_key FROM shop_products WHERE product_key=? AND active=1').bind(key).first();
+          if(active) {
+            await env.DB.prepare('UPDATE shop_users SET selected_items=?,paper_size=?,web_cart_size=?,updated_at=? WHERE telegram_id=?').bind(JSON.stringify([key]),size,size,Date.now(),String(m.from.id)).run();
+            await say(env,m.chat.id,'تم تجهيز المنتج من رابط المكتبة 🛒');
+            await cart(env,m.chat.id,String(m.from.id));
+          } else await home(env,m.chat.id);
+        } else await home(env,m.chat.id);
       }
       
       else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
@@ -560,10 +604,11 @@ export async function shopWebhook(req,env,url) {
             else if(!(await notifyOwnerReceipt(env,r.id,r.receipt_file_id,r.total_usd_cents,r.telegram_id))) await say(env,m.chat.id,'تعذّر إرسال الإيصال، أعد المحاولة.');
           } else if(command==='/pending') {
             const q=await env.DB.prepare("SELECT id,telegram_id,total_usd_cents,status FROM shop_orders WHERE status IN ('pending','review','delivery_failed') ORDER BY created_at LIMIT 20").all();
-            await say(env,m.chat.id,q.results?.length?q.results.map(o=>`#${o.id} · ${o.status} · ${money(o.total_usd_cents)} · ${o.telegram_id}`).join('\n'):'لا توجد طلبات معلقة.');
+            const pendingLines=await Promise.all((q.results||[]).map(async o=>`#${o.id} · ${o.status} · ${await moneyDual(env,o.total_usd_cents)} · ${o.telegram_id}`));
+            await say(env,m.chat.id,pendingLines.length?pendingLines.join('\n'):'لا توجد طلبات معلقة.');
           } else if(command==='/stats') {
             const q=await env.DB.prepare("SELECT COUNT(*) total, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) approved, SUM(CASE WHEN status IN ('pending','review','delivery_failed') THEN 1 ELSE 0 END) open, SUM(CASE WHEN status='approved' THEN total_usd_cents ELSE 0 END) revenue FROM shop_orders").first();
-            await say(env,m.chat.id,`<b>إحصائيات المتجر</b>\nكل الطلبات: ${q.total||0}\nالمكتملة: ${q.approved||0}\nالمعلقة: ${q.open||0}\nالإيراد المسجل: ${money(q.revenue||0)}`);
+            await say(env,m.chat.id,`<b>إحصائيات المتجر</b>\nكل الطلبات: ${q.total||0}\nالمكتملة: ${q.approved||0}\nالمعلقة: ${q.open||0}\nالإيراد المسجل: ${await moneyDual(env,q.revenue||0)}`);
           } else if(command==='/coupon') {
             const [code,percentRaw,maxRaw]=args, percent=Number(percentRaw), max=Number(maxRaw??-1);
             if(!/^[A-Z0-9_-]{3,20}$/.test(code||'')||!Number.isInteger(percent)||percent<1||percent>90||!Number.isInteger(max)||max===0||max< -1) await say(env,m.chat.id,'الصيغة: /coupon CODE PERCENT MAX\nمثال: /coupon SAVE10 10 100\nاستخدم -1 لعدد غير محدود.');

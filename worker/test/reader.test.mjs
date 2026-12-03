@@ -91,6 +91,18 @@ test('createReaderSession: success stores only a token hash, logs the event and 
   assert.deepEqual(rows(env, 'SELECT event,telegram_id FROM shop_reader_access_logs').map((r) => [r.event, r.telegram_id]), [['session_created', String(U)]]);
 });
 
+test('permanent reader entitlement survives browser-session expiry and can be renewed for the same approved purchase', async () => {
+  const env=fresh();
+  await seedOrder(env,{id:1,user:U,items:['y'],status:'approved'});
+  const first=await openSession(env,U,1,'y');
+  assert.equal(first.res.status,200);
+  env.DB.db.prepare('UPDATE shop_reader_sessions SET expires_at=?').run(Date.now()-1);
+  assert.equal((await readerCall(env,'/api/shop/reader/page/1',{token:first.json.token})).status,404,'the old browser token expires');
+  const renewed=await openSession(env,U,1,'y');
+  assert.equal(renewed.res.status,200,'the approved purchase remains entitled permanently');
+  assert.notEqual(renewed.json.token,first.json.token);
+});
+
 test('reader link works during delivery: review/delivery_failed order allowed only after the reader link was sent', async () => {
   const env = fresh();
   await seedOrder(env, { id: 1, user: U, items: ['y'], status: 'review' });

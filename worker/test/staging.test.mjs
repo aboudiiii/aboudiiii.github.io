@@ -153,10 +153,10 @@ function freshDb() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   const dir = join(W, 'migrations');
-  for (const f of ['0001_init.sql', '0002_admin_coupons.sql', '0003_analytics.sql', '0004_shopbot.sql', '0005_shopbot_catalog.sql', '0006_shopbot_delivery_lock.sql', '0007_shopbot_country_pricing.sql', '0008_shopbot_coupon_release.sql', '0009_shopbot_protected_reader.sql', '0010_reader_catalog.sql', '0011_shop_housekeeping_indexes.sql']) db.exec(readFileSync(join(dir, f), 'utf8'));
+  for (const f of ['0001_init.sql', '0002_admin_coupons.sql', '0003_analytics.sql', '0004_shopbot.sql', '0005_shopbot_catalog.sql', '0006_shopbot_delivery_lock.sql', '0007_shopbot_country_pricing.sql', '0008_shopbot_coupon_release.sql', '0009_shopbot_protected_reader.sql', '0010_reader_catalog.sql', '0011_shop_housekeeping_indexes.sql', '0012_shared_cart_and_currency.sql']) db.exec(readFileSync(join(dir, f), 'utf8'));
   return db;
 }
-test('seed fixtures apply on top of migrations 0001-0011, are idempotent, deterministic and contain no real data', () => {
+test('seed fixtures apply on top of migrations 0001-0012, are idempotent, deterministic and contain no real data', () => {
   const db = freshDb();
   db.exec(SEED); db.exec(SEED);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM shop_coupons').get().n, 5);

@@ -13,6 +13,7 @@ import { trackAnalytics, adminAnalytics } from './analytics.js';
 import { shopWebhook, setupShopWebhook, expireStaleOrders } from './shopbot.js';
 import { syncShopOrders } from './shoplink.js';
 import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopData } from './reader.js';
+import { createCartSession, shopPublicConfig } from './shopcart.js';
 
 export default {
   async scheduled(controller, env, ctx) {
@@ -39,6 +40,8 @@ export default {
       if (p === '/reader/app.js' && m === 'GET') return readerAsset('js');
       if (p === '/reader/app.css' && m === 'GET') return readerAsset('css');
       if (p === '/api/shop/reader/session' && m === 'POST') return createReaderSession(req, env);
+      if (p === '/api/shop/cart/session' && m === 'POST') return createCartSession(req, env, cors);
+      if (p === '/api/shop/config' && m === 'GET') return shopPublicConfig(env, cors);
       const readerPageMatch = p.match(/^\/api\/shop\/reader\/page\/(\d+)$/);
       if (readerPageMatch && m === 'GET') return readerPage(req, env, Number(readerPageMatch[1]));
       if (p === '/api/feed' && m === 'GET') return json(await feed(env), 200, { ...cors, 'Cache-Control': 'no-store' });

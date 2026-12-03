@@ -1,6 +1,6 @@
 # ShopBot on Cloudflare Workers: implementation and rollout
 
-Status: the Worker code (ShopBot, protected reader, website integration) is merged and covered by tests. **The production rollout has not happened yet**: D1 migrations `0004` to `0011`, the Worker deployment and the Telegram webhook are applied step by step, each after explicit approval (see "Rollout plan"). Until the final cutover the legacy Termux bot keeps serving customers.
+Status: the Worker code (ShopBot, protected reader, website integration) is merged and covered by tests. **The production rollout has not happened yet**: D1 migrations `0004` to `0011` (migration `0012` is a new local candidate and has not been applied), the Worker deployment and the Telegram webhook are applied step by step, each after explicit approval (see "Rollout plan"). Until the final cutover the legacy Termux bot keeps serving customers.
 
 ## Architecture
 
@@ -32,7 +32,16 @@ Never put tokens, keys, passwords or database backups in Git, in GitHub Actions 
 - Receipts: the receipt is stored before the owner is notified; if the notification fails nothing is lost and the owner can resend it with `/receipt <id>`.
 - Owner commands: `/help`, `/pending`, `/stats`, `/coupon CODE PERCENT MAX`, `/receipt ID`. Every admin action checks the sender id.
 - Abuse protection: 30 updates per minute per user (owner exempt), `shop_users.blocked` honoured, duplicate update ids ignored.
-- Reader books (`n`, `r`, `y`, `j`, `v`, `x`; 124/109/53/62/47/93 pages): delivered as a Mini App link, never as the PDF. Sessions last 15 minutes, only a token hash is stored, 10 sessions per 10 minutes, 60 pages per minute, and a view budget of 3x the page count per session. Missing or zero-byte pages are never served and no link is sent for a book whose first or last page is missing or empty. The watermark is a CSS overlay built from Telegram-signed data; it is not baked into the page image.
+- Reader books (`n`, `r`, `y`, `j`, `v`, `x`; 124/109/53/62/47/93 pages): delivered as a Mini App link, never as the PDF. The purchase entitlement is permanent while the order remains approved; each browser session lasts 15 minutes and can be renewed through signed Telegram initData. Only a token hash is stored, 10 sessions per 10 minutes, 60 pages per minute, and a view budget of 3x the page count per session. Missing or zero-byte pages are never served and no link is sent for a book whose first or last page is missing or empty. The watermark is a CSS overlay built from Telegram-signed data; it is not baked into the page image.
+
+## Website cart handoff (`src/shopcart.js`)
+
+- The website POSTs product keys and size to `/api/shop/cart/session`; the Worker validates every key against active D1 products and ignores client prices.
+- The Worker stores only a SHA-256 token hash. The 192-bit random token expires after 30 minutes and fits Telegram’s 64-character start-payload limit.
+- `/start cart_<token>` atomically consumes the token once, imports the items and selected size, and opens the bot cart. Expired, replayed, malformed or inactive-product sessions fail closed.
+- Legacy single-product `o_<key>_<size>` channel links and `ref_<id>` referrals remain supported.
+- Automatic discounts (the `i+k` pair and `m+a+f+s` bundle) are recomputed by the Worker at cart display and checkout. Coupons apply after automatic bundle discounts.
+- USD/IQD display uses `shop_settings.usd_iqd_rate`; this display FX rate is separate from each country’s `price_multiplier`. The initial value remains the existing 1,500 IQD/USD estimate and can be changed in D1.
 
 ## Website integration (`src/shoplink.js`)
 
@@ -66,6 +75,7 @@ All migrations are additive: they create `shop_*` tables, add columns to those n
 | 6 | `0009_shopbot_protected_reader.sql` | `fa82fb6eaba17aa558baf47920f3e0fb75d35d66fee88a5966336504fa572d9d` | 15 / 16 / 7 / 0 |
 | 7 | `0010_reader_catalog.sql` | `aafb1fa3a5e2aa66e280708ba289d69d81ae19de4fa260af11b22bf52eeb18a8` | 15 / 16 / 7 / 6 |
 | 8 | `0011_shop_housekeeping_indexes.sql` | `23d33c7bf9e77939688e5979958f7b544d69d5cc9f3aad716761d3d00d028f33` | 15 / 16 / 7 / 6 |
+| 9 | `0012_shared_cart_and_currency.sql` | `0813407c986debf909d53d650f129a5b8cd5df63680bfc2cf42b7b87462d95f2` | 17 / 16 / 7 / 6 |
 
 Notes: compute the hash yourself (`d1-migrate-one.mjs` prints it in its dry run) and compare it with the reviewed value before executing. Step 7 (`0010`) is **enforced**, not just documented: `d1-migrate-one.mjs` runs the read-only R2 check itself (also in a dry run) and refuses the migration unless all 534 objects, including every reader page, are present and non-empty, because `0010` switches six products from file delivery to the reader. The known empty page `reader-pages/x/57.webp` therefore blocks `0010` until it is re-uploaded. The old Worker never touches `shop_*`, so applying steps 1 to 8 before the new deployment is safe for the live site. Rollback of a step is a D1 Time Travel restore to the recorded bookmark, which overwrites current data and needs explicit approval.
 
@@ -79,6 +89,7 @@ Notes: compute the hash yourself (`d1-migrate-one.mjs` prints it in its dry run)
 6. `wrangler deploy --dry-run`, then `deploy-worker.yml`. Rollback: `wrangler rollback <previous version id>`.
 7. Test bot: order, receipt, approve, reject, coupon, cancel, `/receipt`, samples, support relay, reader (second account refused, session expiry and renewal), flood limit.
 8. Reader inside Telegram on a real phone (CSP and Mini App behaviour).
+9. Verify website cart handoff, one-time token redemption, central FX setting and automatic bundle discounts on staging before any production migration or deployment.
 9. cutover to the real bot: set the real `SHOP_TG_TOKEN`, register the webhook once with `/setup-shop/<secret>`, stop the Termux polling at that moment. Rollback: `deleteWebhook` for the shop bot and restart Termux (Telegram keeps pending updates for 24 hours). Orders created through the Worker in the meantime stay in D1 and are unknown to the legacy bot.
 
 ## Known gaps
