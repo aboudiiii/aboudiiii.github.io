@@ -1,6 +1,20 @@
 # Staging setup guide
 
-**Status: nothing below has been executed.** Every command that creates, writes or deploys something needs your explicit approval first. Architecture decision (see `STAGING_ARCHITECTURE.md` §4): **staging lives in its own, separate Cloudflare account.** Run commands from `worker/` in PowerShell. Never put a token or secret in chat, Git or a log: secrets are typed only at wrangler's hidden prompt.
+**Status: steps 1-9 below have been executed for staging (see the verified status table).** Every command that creates, writes or deploys something needs your explicit approval first. Architecture decision (see `STAGING_ARCHITECTURE.md` §4): **staging lives in its own, separate Cloudflare account.** Run commands from `worker/` in PowerShell. Never put a token or secret in chat, Git or a log: secrets are typed only at wrangler's hidden prompt.
+
+## Verified staging status (2026-12-03, from command output)
+
+| Item | State |
+|---|---|
+| Staging Cloudflare account | exists, separate from production (account IDs differ; `[env.staging] account_id` is pinned) |
+| D1 `hayali-staging` | exists; id matches `wrangler.toml`; migrations 0001-0012 applied (0012 applied to staging only); synthetic seed present (16 products, 7 countries, environment marker `staging`); `usd_iqd_rate` = 1500 |
+| R2 `hayali-shop-files-staging` | exists; 534/534 expected objects verified (read-only check) |
+| Worker `hayali-reviews-staging` | deployed with `--env staging` from main `2c0c8cc`; no cron triggers; bindings are staging-only |
+| Secret names configured | `SHOP_TG_TOKEN`, `SHOP_TG_WEBHOOK_SECRET`, `SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`, `SHOP_RECEIPTS_CHANNEL_ID`, `RATE_SALT`, `BOT_API_KEY`; also `SHOP_DIAGNOSTIC_SECRET` (not read by any repository code; purpose to be confirmed by the owner before removal) |
+| Telegram webhook | NOT yet verified: registration needs the secret in the URL (`/setup-shop/<secret>`), so only the owner can do it; then check with `getWebhookInfo`. Update this row after that check |
+| Production | untouched: no migration, deploy, secret, webhook or data change |
+
+Where the rest of this document says a resource is "to create" or "placeholder", read it as historical; the table above is current.
 
 ## 0. Safety rules for the whole procedure
 - Staging commands carry `--env staging` (or an explicit `-staging` name). If a command would mention `hayali`, `hayali-shop-files` or `hayali-reviews` without `-staging`, stop.
@@ -103,12 +117,12 @@ cd $p; python -m http.server 8080
 Open `http://localhost:8080`; the staging Worker allows only the local origins. Delete the temporary folder afterwards.
 
 ## 13. Staging deployment checklist
-- [ ] Separate staging account exists; `whoami` shows only it; token has an expiry and only the permissions in `STAGING_ARCHITECTURE.md` §4.3.
-- [ ] `staging-preflight --require-provisioned` → OK (no PENDING); `npm test` → all pass.
-- [ ] D1 migrated + seeded; R2 staging verify 534/534.
-- [ ] `secret list --env staging` shows exactly six names; none of the forbidden six.
-- [ ] Dry run bindings show `hayali-staging` / `hayali-shop-files-staging`; no schedule.
-- [ ] Deployed; health checks pass; webhook registered with the test token.
+- [x] Separate staging account exists; account IDs differ from production and the staging account was explicitly selected for provisioning commands.
+- [x] `staging-preflight --require-provisioned` → PREFLIGHT OK; Worker tests: 205 passed, 0 failed, 1 skipped.
+- [x] D1 migrations 0001–0012 applied to staging; synthetic seed confirmed; R2 staging verify 534/534.
+- [x] Required staging secrets are present; forbidden production secrets are absent. Two extra names (`SHOP_RECEIPTS_CHANNEL_ID`, `SHOP_DIAGNOSTIC_SECRET`) also exist; confirm the purpose of `SHOP_DIAGNOSTIC_SECRET` before considering removal.
+- [x] Deploy dry-run bindings showed `hayali-staging` / `hayali-shop-files-staging` and no schedule.
+- [x] Staging Worker deployed and HTTP health/config/cart-route checks passed. [ ] Webhook registered and verified with the dedicated test bot.
 - [ ] `STAGING_TEST_PLAN.md` executed and results recorded.
 - [ ] Production bot still answers customers (send a normal message; do not stop Termux).
 
@@ -121,5 +135,5 @@ node node_modules/wrangler/bin/wrangler.js r2 bucket delete hayali-shop-files-st
 ```
 Then revoke the API token, delete the GitHub `staging` environment secrets, BotFather `/deletebot` for the test bot, remove the temporary site copy; optionally close the staging account. Because staging is a separate account, deleting it removes everything at once.
 
-## 15. Exact next command (nothing created yet)
-Nothing can be created before the staging account and token exist (steps 2–3, done by you). The first Cloudflare resource created after approval is the staging **D1 database** (step 4): `node node_modules/wrangler/bin/wrangler.js d1 create hayali-staging`, run only after `whoami` shows the staging account.
+## 15. Exact next action (provisioning complete; live Telegram test pending)
+The staging account, D1, R2, required secrets, migration 0012 and Worker deployment are recorded as complete in the verified status table above. Do **not** repeat resource creation or migration commands. The next controlled action is to verify that `SHOP_TG_TOKEN` is the dedicated `HayaliStagingBot` token, then register the webhook using `GET https://hayali-reviews-staging.iraqivip.workers.dev/setup-shop/<SHOP_TG_WEBHOOK_SECRET>` and confirm `getWebhookInfo` points only to the staging `/shop-tg/` endpoint. The owner must enter secrets locally through hidden prompts; never put them in GitHub, chat, shell command arguments or logs. Then execute `STAGING_TEST_PLAN.md` using a local site copy configured to the staging Worker. Production resources and the real bot must remain untouched.

@@ -1,6 +1,20 @@
 # Staging architecture (isolated)
 
-Account decision: **staging runs in a separate Cloudflare account** (section 4). Purpose: test the new ShopBot and the protected reader end to end without any possible effect on production customers, data, files, secrets, the Telegram bot or the website. **Nothing described here exists in Cloudflare yet**: a read-only listing confirmed that the account has exactly one D1 database (the production one) and one R2 bucket (the production one), and no staging Worker. Every staging resource below must be created after explicit approval (see `STAGING_SETUP_GUIDE.md`).
+Account decision: **staging runs in a separate Cloudflare account** (section 4). Purpose: test the new ShopBot and protected reader without affecting production customers, data, files, secrets, Telegram bot or website. The initial design and provisioning notes below are historical; the current verified state is recorded in the status table immediately below. Production remains separate and unchanged.
+
+## Verified staging status (2026-12-03, from command output)
+
+| Item | State |
+|---|---|
+| Staging Cloudflare account | exists, separate from production (account IDs differ; `[env.staging] account_id` is pinned) |
+| D1 `hayali-staging` | exists; id matches `wrangler.toml`; migrations 0001-0012 applied (0012 applied to staging only); synthetic seed present (16 products, 7 countries, environment marker `staging`); `usd_iqd_rate` = 1500 |
+| R2 `hayali-shop-files-staging` | exists; 534/534 expected objects verified (read-only check) |
+| Worker `hayali-reviews-staging` | deployed with `--env staging` from main `2c0c8cc`; no cron triggers; bindings are staging-only |
+| Secret names configured | `SHOP_TG_TOKEN`, `SHOP_TG_WEBHOOK_SECRET`, `SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`, `SHOP_RECEIPTS_CHANNEL_ID`, `RATE_SALT`, `BOT_API_KEY`; also `SHOP_DIAGNOSTIC_SECRET` (not read by any repository code; purpose to be confirmed by the owner before removal) |
+| Telegram webhook | NOT yet verified: registration needs the secret in the URL (`/setup-shop/<secret>`), so only the owner can do it; then check with `getWebhookInfo`. Update this row after that check |
+| Production | untouched: no migration, deploy, secret, webhook or data change |
+
+Where the rest of this document says a resource is "to create" or "placeholder", read it as historical; the table above is current.
 
 ## 1. Production resources (inventory, no identifiers)
 
@@ -16,7 +30,7 @@ Account decision: **staging runs in a separate Cloudflare account** (section 4).
 | Workflows | `deploy-worker`, `d1-migrate`, `worker-secrets`, `clear-feedback` (production gate + environments), `telegram-post` (manual), `test-worker`, `check-site` | `.github/workflows/` |
 | Webhook paths | `/shop-tg/<secret>`, `/setup-shop/<secret>` (ShopBot), `/tg/<secret>`, `/setup/<secret>` (site bot) | `src/index.js` |
 
-## 2. Staging resources (to create)
+## 2. Staging resources (created and verified)
 
 | Resource | Staging | Why it cannot collide |
 |---|---|---|
@@ -24,7 +38,7 @@ Account decision: **staging runs in a separate Cloudflare account** (section 4).
 | D1 | `hayali-staging` (binding `DB` inside `[[env.staging.d1_databases]]`) | own database id; empty; migrations 0001–0012 + synthetic seed |
 | R2 | `hayali-shop-files-staging` (binding `SHOP_FILES`) | own bucket; synthetic assets only |
 | Schedules | **none** (`[env.staging.triggers] crons = []`) | the channel post and owner report can never run from staging |
-| Vars | `STAGING="true"`, `ALLOWED_ORIGINS` = local origins only, `SITE_URL` local, `SHOP_READER_URL` = staging Worker URL (placeholder until the staging account exists), `SHOP_BOT_USERNAME` = test bot, `CHANNEL_URL=""` | wrangler does not inherit vars; all are declared explicitly |
+| Vars | `STAGING="true"`, `ALLOWED_ORIGINS` = local origins only, `SITE_URL` local, `SHOP_READER_URL` = verified staging Worker URL (`https://hayali-reviews-staging.iraqivip.workers.dev`), `SHOP_BOT_USERNAME` = test bot, `CHANNEL_URL=""` | wrangler does not inherit vars; all are declared explicitly |
 | Secrets (names) | `SHOP_TG_TOKEN` (**test bot**), `SHOP_TG_WEBHOOK_SECRET` (new), `SHOP_OWNER_ID` (test owner), `SHOP_PAYMENT_INSTRUCTIONS` ("TEST ONLY"), `RATE_SALT` (new), `BOT_API_KEY` (new) | set with `wrangler secret put … --env staging` |
 | **Never set in staging** | `TG_TOKEN, TG_CHANNEL, TG_OWNER_ID, TG_WEBHOOK_SECRET, BREVO_API_KEY, MAIL_FROM` | without them the channel post, owner reports, site bot and e-mail login cannot reach real people |
 | Telegram | a **new** test bot from BotFather and a separate owner account | production bot is never used |
