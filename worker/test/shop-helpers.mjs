@@ -76,7 +76,7 @@ export function webhook(env, update, { secret = SECRET, header = SECRET, path } 
 }
 export const sendText = (env, from, text, extra = {}) => webhook(env, { message: { message_id: 5, text, from: { id: from, first_name: 'U' + from, username: 'user' + from }, chat: { id: from }, ...extra } });
 export const sendPhoto = (env, from) => webhook(env, { message: { message_id: 6, from: { id: from, first_name: 'U' }, chat: { id: from }, photo: [{ file_id: 'small', file_unique_id: 'us' }, { file_id: 'RECEIPT_' + from, file_unique_id: 'u' + from }] } });
-export const press = (env, from, data) => webhook(env, { callback_query: { id: 'cb' + updateId, from: { id: from, first_name: 'U' + from, username: 'user' + from }, data, message: { chat: { id: from }, message_id: 7 } } });
+export const press = (env, from, data, chatId = from) => webhook(env, { callback_query: { id: 'cb' + updateId, from: { id: from, first_name: 'U' + from, username: 'user' + from }, data, message: { chat: { id: chatId }, message_id: 7 } } });
 
 export function signInitData(user, { token = TOKEN, authDate = Math.floor(Date.now() / 1000) } = {}) {
   const p = new URLSearchParams({ auth_date: String(authDate), query_id: 'AAA', user: JSON.stringify(user) });
