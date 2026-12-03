@@ -14,8 +14,18 @@ async function moneyDual(env,n,multiplier=1) {
   const iqd=Math.round((Number(n||0)*multiplier/100*safeRate)/250)*250;
   return `${money(n,multiplier)} · ${iqd.toLocaleString('en-US')} IQD`;
 }
+// Every JSON Telegram call is bounded. The limit is far below the 2-minute outbox lease, so a hung request cannot outlive its lease.
+// A timeout or dropped connection is AMBIGUOUS: Telegram may already have accepted the message. See ORDER_NOTIFICATIONS.md.
+export const TG_TIMEOUT_MS = 15000;
+const isAmbiguousTelegramError = (e) => /_(timeout|network_error)$/.test(String(e?.message || ''));
 async function tg(env, method, payload) {
-  const r = await fetch(API(env, method), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload) });
+  let r;
+  try {
+    r = await fetch(API(env, method), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(TG_TIMEOUT_MS) });
+  } catch(e) {
+    // Never include the URL (it contains the bot token) or the raw error text.
+    throw new Error('telegram_' + method + (e?.name==='TimeoutError'||e?.name==='AbortError' ? '_timeout' : '_network_error'));
+  }
   const j = await r.json().catch(()=>({}));
   if (!r.ok || !j.ok) {
   if (method === 'setWebhook') {
@@ -162,6 +172,8 @@ async function createOrder(env, chat, uid, size) {
       AND (? IS NULL OR EXISTS(SELECT 1 FROM shop_coupons WHERE code=? AND active=1 AND (max_uses<0 OR used_count<max_uses) AND (expires_at=0 OR expires_at>?)))`)
       .bind(candidate,uid,JSON.stringify(ids),actualSize,subtotal,discount,total,u.country||'IQ',couponCode,u.referral_code??null,now,now,uid,cartRaw,couponCode,couponCode,now)];
     if(couponCode) stmts.push(env.DB.prepare('UPDATE shop_coupons SET used_count=used_count+1 WHERE code=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=? AND coupon_code=?)').bind(couponCode,candidate,couponCode));
+    // Outbox row for the admin-channel notice: same transaction as the order, so it can never be lost. One row per order (UNIQUE order_id).
+    stmts.push(env.DB.prepare("INSERT INTO shop_order_notifications(order_id,status,attempts,next_attempt_at,created_at,updated_at) SELECT ?,'pending',0,?,?,? WHERE EXISTS(SELECT 1 FROM shop_orders WHERE id=?)").bind(candidate,now,now,now,candidate));
     for(const it of items) stmts.push(env.DB.prepare('INSERT INTO shop_order_items(order_id,product_key,unit_price_usd_cents) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM shop_orders WHERE id=?)').bind(candidate,it.product_key,it.price_usd_cents,candidate));
     stmts.push(env.DB.prepare("UPDATE shop_users SET selected_items='[]',coupon_code=NULL,web_cart_size=NULL,updated_at=? WHERE telegram_id=? AND selected_items=? AND EXISTS(SELECT 1 FROM shop_orders WHERE id=?)").bind(now,uid,cartRaw,candidate));
     let res;
@@ -198,6 +210,8 @@ async function createOrder(env, chat, uid, size) {
         ].join('\n');
     await say(env, chat, paymentText, kb([[{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
+  // Admin-channel notice right away. A failure here is recorded in the outbox and retried; it never undoes or fails the order.
+  await sendOrderNotification(env,oid,{force:true}).catch((e)=>console.error('shopbot_order_channel_notice_failed',notifyError(e)));
 }
 async function showSamples(env,chat,uid) {
   const used=await env.DB.prepare('SELECT COUNT(*) n FROM shop_samples WHERE telegram_id=?').bind(uid).first();
@@ -292,6 +306,93 @@ async function stampedSampleFile(env, uid, name, obj) {
   const bytes = await stampPdf(await obj.arrayBuffer(), 'Free sample - user ' + uid + ' - not for resale', 'Sample user ' + uid);
   return bytes;
 }
+// ---- Order notification outbox (shop_order_notifications, migration 0013) ----
+// States: pending -> sending (atomic claim + lease) -> sent | failed (backoff, retried) | skipped (order no longer open).
+// Telegram has no exactly-once delivery: if Telegram accepts the message and the Worker dies BEFORE the result is saved, the lease expires
+// and the notice is sent once more. That duplicate window is deliberate (a missing notice is worse than a repeated one).
+// Ambiguous outcomes: a Telegram timeout or dropped connection (tg() reports *_timeout / *_network_error) may have happened AFTER Telegram accepted
+// the message. The row is then recorded as failed and retried after the backoff, which can produce ONE duplicate notice. This design never claims
+// exactly-once delivery; it guarantees at-least-once while the order is open. Documented in ORDER_NOTIFICATIONS.md.
+export const NOTIFY_LEASE_MS = 2 * 60 * 1000;
+const NOTIFY_MAX_ATTEMPTS = 12;
+const notifyBackoff = (attempts) => Math.min(60 * 60 * 1000, 30 * 1000 * 2 ** Math.max(0, attempts - 1));
+const notifyError = (e) => String(e?.message || e || 'unknown').replace(/\d{5,}:[A-Za-z0-9_-]+/g, '<redacted>').replace(/[A-Za-z0-9_-]{32,}/g, (x) => (/^[A-Za-z_]+$/.test(x) ? x : '<redacted>')).slice(0, 200); // keep our own long error codes, hide token-like strings
+async function orderNoticeText(env, o) {
+  const items = (await env.DB.prepare('SELECT p.title_ar title,i.unit_price_usd_cents price FROM shop_order_items i JOIN shop_products p ON p.product_key=i.product_key WHERE i.order_id=? ORDER BY p.sort_order,i.product_key').bind(o.id).all()).results || [];
+  const u = await env.DB.prepare('SELECT username FROM shop_users WHERE telegram_id=?').bind(o.telegram_id).first();
+  const lines = [
+    `🆕 <b>طلب جديد #${o.id}</b> — الحالة: ${o.status === 'review' ? 'review (وصل الإيصال، قيد المراجعة)' : 'pending (بانتظار إيصال الدفع)'}`,
+    ...(env.STAGING === 'true' ? ['', '⚠️ <b>TEST MODE - NO REAL PAYMENT</b>'] : []),
+    '',
+    `العميل: ${esc(o.telegram_id)}${u?.username ? ' (@' + esc(u.username) + ')' : ''}`,
+    `الدولة: ${esc(o.currency_country || 'IQ')}`,
+    `حجم الورق: ${esc(o.paper_size)}`,
+    '',
+    '<b>المنتجات:</b>',
+    ...items.map((it, n) => `${n + 1}. ${esc(it.title)} ×1 — ${money(it.price)}`),
+    '',
+    `المجموع قبل الخصم: ${money(o.subtotal_usd_cents)}`,
+    ...(o.discount_usd_cents > 0 ? [`الخصم: -${money(o.discount_usd_cents)}${o.coupon_code ? ' (كوبون ' + esc(o.coupon_code) + ')' : ''}`] : []),
+    `الإجمالي: <b>${await moneyDual(env, o.total_usd_cents)}</b>`,
+    '',
+    o.status === 'review' ? 'الإيصال مرسل بنفس رقم الطلب.' : 'سيصل الإيصال لاحقاً كرد على هذه الرسالة وبنفس رقم الطلب.'
+  ];
+  return lines.join('\n');
+}
+// Claim atomically, send once, record the result. Returns 'sent' | 'skipped' | 'busy' | 'failed'.
+export async function sendOrderNotification(env, orderId, { force = false } = {}) {
+  const now = Date.now(), lease = crypto.randomUUID();
+  const claim = await env.DB.prepare(`UPDATE shop_order_notifications SET status='sending',lease_token=?,lease_expires_at=?,attempts=attempts+1,last_attempt_at=?,updated_at=?
+    WHERE order_id=? AND attempts<? AND ((status IN ('pending','failed') AND (?=1 OR next_attempt_at<=?)) OR (status='sending' AND lease_expires_at<=?))`)
+    .bind(lease, now + NOTIFY_LEASE_MS, now, now, orderId, NOTIFY_MAX_ATTEMPTS, force ? 1 : 0, now, now).run();
+  if (claim.meta.changes !== 1) return 'busy';
+  const finish = (sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+  const o = await env.DB.prepare("SELECT * FROM shop_orders WHERE id=? AND status IN ('pending','review')").bind(orderId).first();
+  if (!o) { await finish("UPDATE shop_order_notifications SET status='skipped',lease_token=NULL,lease_expires_at=NULL,updated_at=? WHERE order_id=? AND lease_token=? AND status='sending'", Date.now(), orderId, lease); return 'skipped'; }
+  let messageId;
+  try {
+    const channel = String(env.SHOP_RECEIPTS_CHANNEL_ID || '');
+    if (!channel) throw new Error('receipts_channel_missing');
+    const sent = await say(env, channel, await orderNoticeText(env, o));
+    messageId = String(sent?.message_id ?? '');
+    if (!messageId) throw new Error('telegram_no_message_id');
+  } catch (e) {
+    const row = await env.DB.prepare('SELECT attempts FROM shop_order_notifications WHERE order_id=?').bind(orderId).first();
+    await finish("UPDATE shop_order_notifications SET status='failed',last_error=?,next_attempt_at=?,lease_token=NULL,lease_expires_at=NULL,updated_at=? WHERE order_id=? AND lease_token=? AND status='sending'",
+      notifyError(e), Date.now() + notifyBackoff(Number(row?.attempts || 1)), Date.now(), orderId, lease);
+    return 'failed';
+  }
+  const save = () => finish("UPDATE shop_order_notifications SET status='sent',telegram_message_id=?,sent_at=?,last_error=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=? WHERE order_id=? AND lease_token=? AND status='sending'", messageId, Date.now(), Date.now(), orderId, lease);
+  try { await save(); } catch { try { await save(); } catch (e2) { console.error('shopbot_order_notice_unsaved', orderId, notifyError(e2)); } } // after this the lease expires and one resend is possible
+  return 'sent';
+}
+// Recovery sweep: due pending/failed rows and rows whose lease expired (the Worker stopped mid-send). Bounded, safe to run concurrently.
+export async function processOrderNotifications(env, limit = 5) {
+  const now = Date.now();
+  let due;
+  try {
+    due = (await env.DB.prepare(`SELECT order_id FROM shop_order_notifications WHERE attempts<? AND ((status IN ('pending','failed') AND next_attempt_at<=?) OR (status='sending' AND lease_expires_at<=?))
+      ORDER BY next_attempt_at LIMIT ?`).bind(NOTIFY_MAX_ATTEMPTS, now, now, limit).all()).results || [];
+  } catch (e) { if (/no such table/i.test(String(e?.message || ''))) return 0; throw e; }
+  let n = 0;
+  for (const r of due) { try { if ((await sendOrderNotification(env, r.order_id)) === 'sent') n++; } catch (e) { console.error('shopbot_order_notice_sweep_failed', notifyError(e)); } }
+  return n;
+}
+// Owner-only: put a FAILED notice (e.g. after the 12-attempt cap) back into the outbox. It does not send anything itself; the outbox does.
+export async function retryOrderNotice(env, orderId) {
+  const o = await env.DB.prepare('SELECT status FROM shop_orders WHERE id=?').bind(orderId).first();
+  if (!o) return `الطلب #${orderId} غير موجود.`;
+  const n = await env.DB.prepare('SELECT status,attempts FROM shop_order_notifications WHERE order_id=?').bind(orderId).first();
+  if (!n) return `لا يوجد سجل إشعار للطلب #${orderId} (طلب أُنشئ قبل تفعيل الإشعارات).`;
+  if (n.status === 'sent') return `إشعار الطلب #${orderId} أُرسل بالفعل ولا يُعاد.`;
+  if (n.status === 'skipped') return `إشعار الطلب #${orderId} تم تخطيه لأن الطلب لم يعد مفتوحاً ولا يُعاد.`;
+  if (n.status !== 'failed') return `إشعار الطلب #${orderId} في حالة ${esc(n.status)} وسيُرسل تلقائياً، لا حاجة لإعادة المحاولة.`;
+  if (!['pending', 'review'].includes(o.status)) return `الطلب #${orderId} حالته ${esc(o.status)} ولن يُرسل له إشعار.`;
+  const now = Date.now();
+  const r = await env.DB.prepare("UPDATE shop_order_notifications SET status='pending',attempts=0,next_attempt_at=?,lease_token=NULL,lease_expires_at=NULL,updated_at=? WHERE order_id=? AND status='failed'").bind(now, now, orderId).run();
+  if (r.meta.changes !== 1) return `تغيّرت حالة إشعار الطلب #${orderId} للتو، أعد الأمر إن لزم.`;
+  return `✅ أُعيد إشعار الطلب #${orderId} إلى قائمة الإرسال (كانت ${n.attempts} محاولة). سيُرسل خلال لحظات عبر الـ Outbox.`;
+}
 async function receiveReceipt(env, m) {
   const uid=String(m.from.id), photo=m.photo?.at(-1);
   if(!photo) return false;
@@ -320,9 +421,21 @@ async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
     return false;
   }
   const caption=`إيصال الطلب #${orderId} — ${await moneyDual(env,totalCents)} — العميل ${uid}`;
+  // Make sure the order notice exists first, then attach the receipt to it as a reply (same order number is always in the caption).
+  await sendOrderNotification(env,orderId,{force:true}).catch(()=>{});
+  const notice=await env.DB.prepare("SELECT telegram_message_id FROM shop_order_notifications WHERE order_id=? AND status='sent'").bind(orderId).first().catch(()=>null);
+  const replyTo=Number(notice?.telegram_message_id);
   try {
     // The only receipt destination. Approval/rejection controls live on this channel post.
-    await tg(env,'sendPhoto',{chat_id:channel,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    const base={chat_id:channel,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])};
+    try {
+      await tg(env,'sendPhoto',Number.isSafeInteger(replyTo)&&replyTo>0?{...base,reply_to_message_id:replyTo,allow_sending_without_reply:true}:base);
+    } catch(e) {
+      // The reply target can be rejected (e.g. the notice was deleted). Retry ONCE without the reply fields, same order number, photo and buttons.
+      // Not after a timeout/network error: the first photo may already be in the channel and a second copy would duplicate it.
+      if(!(Number.isSafeInteger(replyTo)&&replyTo>0)||isAmbiguousTelegramError(e)) throw e;
+      await tg(env,'sendPhoto',base);
+    }
     return true;
   } catch(e) {
     console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
@@ -510,7 +623,7 @@ export async function setupShopWebhook(env,url) {
 }
 
 
-export async function shopWebhook(req,env,url) {
+export async function shopWebhook(req,env,url,ctx) {
   if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET)) return new Response('not configured',{status:503});
   if(!safeEqual(url.pathname,'/shop-tg/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
   if(!safeEqual(req.headers.get('X-Telegram-Bot-Api-Secret-Token')||'',env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
@@ -596,12 +709,15 @@ export async function shopWebhook(req,env,url) {
         if(String(m.from?.id)!==String(env.SHOP_OWNER_ID||'')) await say(env,m.chat.id,'الأمر غير متاح.');
         else {
           const [command,...args]=(m.text||'').trim().split(/\s+/);
-          if(command==='/help') await say(env,m.chat.id,'<b>أوامر الإدارة</b>\n/pending — الطلبات قيد المراجعة\n/stats — إحصائيات المتجر\n/coupon CODE PERCENT MAX — إنشاء كوبون\n/receipt ID — إعادة إرسال إيصال طلب قيد المراجعة');
+          if(command==='/help') await say(env,m.chat.id,'<b>أوامر الإدارة</b>\n/pending — الطلبات قيد المراجعة\n/stats — إحصائيات المتجر\n/coupon CODE PERCENT MAX — إنشاء كوبون\n/receipt ID — إعادة إرسال إيصال طلب قيد المراجعة\n/retry_notice ID — إعادة محاولة إشعار طلب فشل إرساله إلى القناة');
           else if(command==='/receipt') {
             const id=Number(args[0]);
             const r=Number.isSafeInteger(id)?await env.DB.prepare("SELECT id,telegram_id,total_usd_cents,receipt_file_id FROM shop_orders WHERE id=? AND status IN ('review','delivery_failed') AND receipt_file_id IS NOT NULL").bind(id).first():null;
             if(!r) await say(env,m.chat.id,'لا يوجد إيصال لهذا الطلب أو أنه ليس قيد المراجعة.');
             else if(!(await notifyOwnerReceipt(env,r.id,r.receipt_file_id,r.total_usd_cents,r.telegram_id))) await say(env,m.chat.id,'تعذّر إرسال الإيصال، أعد المحاولة.');
+          } else if(command==='/retry_notice') {
+            const id=Number(args[0]);
+            await say(env,m.chat.id,Number.isSafeInteger(id)&&id>0?await retryOrderNotice(env,id):'الصيغة: /retry_notice ORDER_ID\nمثال: /retry_notice 123');
           } else if(command==='/pending') {
             const q=await env.DB.prepare("SELECT id,telegram_id,total_usd_cents,status FROM shop_orders WHERE status IN ('pending','review','delivery_failed') ORDER BY created_at LIMIT 20").all();
             const pendingLines=await Promise.all((q.results||[]).map(async o=>`#${o.id} · ${o.status} · ${await moneyDual(env,o.total_usd_cents)} · ${o.telegram_id}`));
@@ -633,6 +749,12 @@ export async function shopWebhook(req,env,url) {
       }
     }
     if(update.callback_query) await callback(env,update.callback_query);
+    // Recovery: retry any admin notices that failed earlier (at most 3 per update). It runs AFTER the response via ctx.waitUntil, so a slow or
+    // failing Telegram never delays the reply to the webhook. The task handles its own errors (no unhandled rejection). Without an
+    // ExecutionContext (tests, internal calls) it is awaited inline, which keeps the previous behaviour.
+    const sweep=()=>processOrderNotifications(env,3).catch((e)=>console.error('shopbot_order_notice_sweep_failed',notifyError(e)));
+    if(typeof ctx?.waitUntil==='function') { try { ctx.waitUntil(sweep()); } catch(e) { console.error('shopbot_order_notice_sweep_failed',notifyError(e)); } }
+    else await sweep();
   } catch(e) {
     // Remove the dedupe marker so Telegram can retry transient failures.
     await env.DB.prepare('DELETE FROM shop_webhook_updates WHERE update_id=?').bind(update.update_id).run();

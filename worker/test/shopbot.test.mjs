@@ -4,7 +4,8 @@ import { readdirSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import worker from '../src/index.js';
 import { expireStaleOrders } from '../src/shopbot.js';
-import { shopEnv, installTelegram, webhook, sendText, sendPhoto, press, seedOrder, seedUser, putReaderPages, readerCall, rows, one, SECRET, OWNER } from './shop-helpers.mjs';
+import { processOrderNotifications, sendOrderNotification, retryOrderNotice, TG_TIMEOUT_MS, NOTIFY_LEASE_MS } from '../src/shopbot.js';
+import { shopEnv, installTelegram, webhook, sendText, sendPhoto, press, seedOrder, seedUser, putReaderPages, readerCall, rows, one, SECRET, OWNER, RECEIPTS_CHANNEL } from './shop-helpers.mjs';
 
 const U = 5001, V = 5002;
 const A4 = 'products/Islamic_Patterns_Coloring_Book_Digital_A4.pdf', LETTER = 'products/Islamic_Patterns_Coloring_Book_Digital_Letter.pdf';
@@ -20,7 +21,7 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 12);
+  assert.equal(files.length, 13);
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
@@ -686,7 +687,7 @@ test('the whole batch really is the unit of work: order, coupon use, items and c
   const seen = []; const real = env.DB.batch;
   env.DB.batch = async (stmts) => { seen.push(stmts.length); return real(stmts); };
   await press(env, U, 's:size:A4');
-  assert.deepEqual(seen, [4], 'one batch of 4 statements for one product with a coupon');
+  assert.deepEqual(seen, [5], 'one batch of 5 statements for one product with a coupon: order, coupon use, outbox row, item, cart clearing');
 });
 
 test('crash AFTER commit (notifications fail): the order stays complete, nothing is duplicated, the webhook does not report an error', async () => {
@@ -912,4 +913,590 @@ test('bot dual currency reads usd_iqd_rate from shop_settings and keeps the coun
   env.DB.db.prepare("UPDATE shop_users SET country='SA' WHERE telegram_id=?").run(String(U));
   await press(env, U, 's:cart');
   assert.ok(total().includes('<b>$9.80 \u00b7 14,250 IQD</b>'), total());
+});
+
+// ---------------------------------------------------------------- order notification outbox (migration 0013)
+const CH = RECEIPTS_CHANNEL; // the shared test channel constant; no new literal id
+const notice = (env, id = 1) => one(env, 'SELECT * FROM shop_order_notifications WHERE order_id=?', id);
+const channelMsgs = (tg) => tg.of('sendMessage').filter((c) => String(c.body.chat_id) === CH);
+const flaky = (pred) => { const failed = []; const tg = installTelegram({ fail: (m, b) => { const f = pred(m, b); if (f && m === 'sendMessage' && String(b?.chat_id) === CH) failed.push(1); return f; } }); tg.delivered = () => channelMsgs(tg).length - failed.length; return tg; };
+const dueNow = (env) => env.DB.db.exec("UPDATE shop_order_notifications SET next_attempt_at=0 WHERE status IN ('pending','failed')");
+
+test('outbox: one order -> exactly one immediate channel notice with products, prices, size, IQD+USD total and a TEST MODE warning; never to the owner DM', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:toggle:k'); await press(env, U, 's:checkout'); await press(env, U, 's:size:Letter');
+  const msgs = channelMsgs(tg);
+  assert.equal(msgs.length, 1, 'one notice, sent at order creation, before any receipt');
+  const t = msgs[0].body.text;
+  assert.match(t, /#1/); assert.match(t, /pending/); assert.match(t, /TEST MODE - NO REAL PAYMENT/); assert.match(t, /Letter/); assert.match(t, /IQD/);
+  const items = rows(env, 'SELECT p.title_ar title,i.unit_price_usd_cents price FROM shop_order_items i JOIN shop_products p USING(product_key) WHERE i.order_id=1');
+  assert.equal(items.length, 2);
+  for (const it of items) { assert.ok(t.includes(it.title), 'product title ' + it.title); assert.ok(t.includes('$' + (it.price / 100).toFixed(2)), 'server price for ' + it.title); }
+  const o = order(env, 1);
+  assert.ok(t.includes('$' + (o.total_usd_cents / 100).toFixed(2)), 'server-computed total');
+  assert.ok(t.includes('الخصم'), 'the automatic bundle discount is shown');
+  assert.equal(tg.calls.some((c) => c.method === 'sendMessage' && String(c.body.chat_id) === OWNER), false, 'nothing goes to the owner private chat');
+  const n = notice(env);
+  assert.deepEqual([n.status, n.attempts, n.last_error], ['sent', 1, null]);
+  assert.ok(n.telegram_message_id && n.sent_at && n.last_attempt_at);
+  assert.equal(TOKEN_RE.test(t), false);
+});
+const TOKEN_RE = /\d{5,}:[A-Za-z0-9_-]{10,}/;
+
+test('outbox: the notice outside staging has no TEST MODE banner', async () => {
+  const tg = installTelegram();
+  const env = shopEnv({ STAGING: 'false' });
+  await buy(env, U);
+  assert.doesNotMatch(channelMsgs(tg)[0].body.text, /TEST MODE/);
+});
+
+test('outbox: the outbox row is written in the same D1 batch as the order, and an order has at most one notice (UNIQUE)', async () => {
+  installTelegram();
+  const env = shopEnv();
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  const seen = []; const real = env.DB.batch;
+  env.DB.batch = async (stmts) => { seen.push(stmts.length); return real(stmts); };
+  await press(env, U, 's:size:A4');
+  assert.equal(seen.length, 1, 'a single transaction creates order + items + outbox + cart clearing');
+  assert.equal(rows(env, 'SELECT * FROM shop_order_notifications').length, 1);
+  assert.throws(() => env.DB.db.exec("INSERT INTO shop_order_notifications(order_id,next_attempt_at,created_at,updated_at) VALUES(1,0,0,0)"), /UNIQUE/);
+  assert.throws(() => env.DB.db.exec("INSERT INTO shop_order_notifications(order_id,next_attempt_at,created_at,updated_at) VALUES(999,0,0,0)"), /FOREIGN KEY/);
+  assert.throws(() => env.DB.db.exec("UPDATE shop_order_notifications SET telegram_message_id=NULL WHERE order_id=1"), /CHECK/);
+});
+
+test('outbox: Telegram failure never fails the order, the cart is cleared, the failure is recorded and a retry after the channel returns sends exactly one notice', async () => {
+  let down = true;
+  const tg = flaky((m, b) => m === 'sendMessage' && String(b?.chat_id) === CH && down);
+  const env = shopEnv();
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  const r = await press(env, U, 's:size:A4');
+  assert.equal(r.status, 200, 'the webhook is not reported as failed');
+  assert.deepEqual([order(env, 1).status, order(env, 1).total_usd_cents], ['pending', 700]);
+  assert.equal(userRow(env).s, '[]', 'the cart was consumed by the committed order, not returned');
+  let n = notice(env);
+  assert.deepEqual([n.status, n.attempts, n.telegram_message_id], ['failed', 1, null]);
+  assert.equal(n.last_error, 'telegram_sendMessage_failed');
+  assert.ok(n.next_attempt_at > Date.now(), 'backoff scheduled');
+  assert.equal(await processOrderNotifications(env), 0, 'not retried before it is due');
+  down = false;
+  dueNow(env);
+  assert.equal(await processOrderNotifications(env), 1);
+  n = notice(env);
+  assert.deepEqual([n.status, n.attempts, n.last_error], ['sent', 2, null]);
+  assert.equal(tg.delivered(), 1, 'exactly one notice reached the channel');
+  assert.equal(await processOrderNotifications(env), 0);
+  assert.equal(tg.delivered(), 1, 'a later sweep never repeats a sent notice');
+});
+
+test('outbox: any later webhook update retries a due failed notice (recovery without a cron)', async () => {
+  let down = true;
+  const tg = flaky((m, b) => m === 'sendMessage' && String(b?.chat_id) === CH && down);
+  const env = shopEnv();
+  await buy(env, U);
+  assert.equal(notice(env).status, 'failed');
+  down = false; dueNow(env);
+  await sendText(env, V, '/start');
+  assert.equal(notice(env).status, 'sent');
+  assert.equal(tg.delivered(), 1);
+});
+
+test('outbox: the scheduled() cron also sweeps due notices on every schedule', async () => {
+  let down = true;
+  const tg = flaky((m, b) => m === 'sendMessage' && String(b?.chat_id) === CH && down);
+  const env = shopEnv();
+  await buy(env, U);
+  down = false; dueNow(env);
+  const worker = (await import('../src/index.js')).default;
+  const jobs = []; await worker.scheduled({ cron: '0 11 * * *', scheduledTime: Date.now() }, env, { waitUntil: (p) => jobs.push(p) });
+  await Promise.all(jobs);
+  assert.equal(notice(env).status, 'sent');
+  assert.equal(tg.delivered(), 1);
+});
+
+test('outbox: webhook redelivery of the same update creates one order and one notice', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  const upd = { update_id: 777001, callback_query: { id: 'cbdup', from: { id: U, first_name: 'U', username: 'user' + U }, data: 's:size:A4', message: { chat: { id: U }, message_id: 7 } } };
+  await webhook(env, upd); await webhook(env, upd);
+  assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1);
+  assert.equal(rows(env, 'SELECT id FROM shop_order_notifications').length, 1);
+  assert.equal(channelMsgs(tg).length, 1);
+});
+
+test('outbox: a second tap on the size button after the order exists creates neither another order nor another notice', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  await press(env, U, 's:size:A4');
+  assert.equal(rows(env, 'SELECT id FROM shop_orders').length, 1);
+  assert.equal(channelMsgs(tg).length, 1);
+});
+
+test('outbox: concurrent senders for one notice claim it atomically; Telegram receives it once', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='pending',telegram_message_id=NULL,sent_at=NULL,attempts=0,next_attempt_at=0 WHERE order_id=1");
+  const before = channelMsgs(tg).length;
+  const res = await Promise.all([sendOrderNotification(env, 1), sendOrderNotification(env, 1), sendOrderNotification(env, 1), processOrderNotifications(env)]);
+  assert.equal(channelMsgs(tg).length - before, 1, 'one actual send');
+  assert.equal(res.slice(0, 3).filter((x) => x === 'sent').length, 1, 'one winner, the others report busy');
+  assert.equal(res.slice(0, 3).filter((x) => x === 'busy').length, 2);
+  assert.equal(notice(env).status, 'sent');
+  assert.equal(notice(env).attempts, 1);
+});
+
+test('outbox: a Worker that stopped mid-send leaves a lease that expires and is then recovered; a live lease is respected', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  const before = channelMsgs(tg).length;
+  env.DB.db.exec(`UPDATE shop_order_notifications SET status='sending',lease_token='dead',lease_expires_at=${Date.now() + 60000},telegram_message_id=NULL,sent_at=NULL WHERE order_id=1`);
+  assert.equal(await processOrderNotifications(env), 0, 'a live lease is not stolen');
+  assert.equal(channelMsgs(tg).length, before);
+  env.DB.db.exec(`UPDATE shop_order_notifications SET lease_expires_at=${Date.now() - 1} WHERE order_id=1`);
+  assert.equal(await processOrderNotifications(env), 1);
+  assert.equal(notice(env).status, 'sent');
+  assert.equal(channelMsgs(tg).length - before, 1);
+});
+
+test('outbox: when the result cannot be saved after Telegram accepted the notice, the documented duplicate window applies (one resend after lease expiry), never a loss', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='pending',telegram_message_id=NULL,sent_at=NULL,attempts=0,next_attempt_at=0 WHERE order_id=1");
+  const real = env.DB.prepare;
+  env.DB.prepare = (sql) => /SET status='sent'/.test(sql) ? { bind: () => ({ run: async () => { throw new Error('d1_down'); } }) } : real(sql);
+  const before = channelMsgs(tg).length;
+  await sendOrderNotification(env, 1);
+  env.DB.prepare = real;
+  assert.equal(channelMsgs(tg).length - before, 1);
+  assert.equal(notice(env).status, 'sending', 'result unsaved: row still leased');
+  env.DB.db.exec(`UPDATE shop_order_notifications SET lease_expires_at=${Date.now() - 1}`);
+  await processOrderNotifications(env);
+  assert.equal(channelMsgs(tg).length - before, 2, 'the single possible duplicate');
+  assert.equal(notice(env).status, 'sent');
+});
+
+test('outbox: retries stop at the attempt cap and the error is kept for diagnosis (no tokens in it)', async () => {
+  installTelegram({ fail: (m, b) => m === 'sendMessage' && String(b?.chat_id) === CH });
+  const env = shopEnv();
+  await buy(env, U);
+  for (let i = 0; i < 15; i++) { dueNow(env); await processOrderNotifications(env); }
+  const n = notice(env);
+  assert.deepEqual([n.status, n.attempts], ['failed', 12]);
+  assert.equal(TOKEN_RE.test(n.last_error), false);
+});
+
+test('outbox: a missing receipts channel does not break the order; the notice is recorded as failed', async () => {
+  const tg = installTelegram();
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: '' });
+  const r = await buy(env, U);
+  assert.equal(order(env, 1).status, 'pending');
+  assert.deepEqual([notice(env).status, notice(env).last_error], ['failed', 'receipts_channel_missing']);
+  assert.equal(channelMsgs(tg).length, 0);
+});
+
+test('outbox: an order cancelled before its notice was sent is skipped, not announced', async () => {
+  let down = true;
+  const tg = flaky((m, b) => m === 'sendMessage' && String(b?.chat_id) === CH && down);
+  const env = shopEnv();
+  await buy(env, U);
+  await press(env, U, 's:cancelorder:1');
+  assert.equal(order(env, 1).status, 'cancelled');
+  down = false; dueNow(env);
+  await processOrderNotifications(env);
+  assert.equal(notice(env).status, 'skipped');
+  assert.equal(tg.delivered(), 0);
+});
+
+test('outbox: failed order creation leaves no notice and returns the cart and coupon exactly as they were', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await ownerCoupon(env, 'SAVE10', 10, 5); await useCoupon(env, U, 'SAVE10');
+  await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
+  const real = env.DB.batch; env.DB.batch = async () => { throw new Error('d1_down'); };
+  const r = await press(env, U, 's:size:A4');
+  env.DB.batch = real;
+  assert.equal(r.status, 500);
+  assert.equal(rows(env, 'SELECT * FROM shop_orders').length + rows(env, 'SELECT * FROM shop_order_notifications').length, 0);
+  assert.deepEqual(userRow(env), { c: 'SAVE10', s: '["i"]' });
+  assert.equal(coupon(env, 'SAVE10').used_count, 0);
+  assert.equal(channelMsgs(tg).length, 0);
+});
+
+test('outbox: the receipt is linked to the same order number and replies to the earlier order notice, with the approve/reject buttons unchanged', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  const noticeId = Number(notice(env).telegram_message_id);
+  await sendPhoto(env, U);
+  const photo = tg.of('sendPhoto').at(-1).body;
+  assert.equal(photo.chat_id, CH);
+  assert.equal(photo.reply_to_message_id, noticeId);
+  assert.equal(photo.allow_sending_without_reply, true);
+  assert.match(photo.caption, /#1/);
+  assert.deepEqual(photo.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
+  assert.equal(channelMsgs(tg).length, 1, 'the order notice is not sent a second time');
+});
+
+test('outbox: an order created while the channel was down still accepts its receipt; the notice is sent first, then the receipt replies to it', async () => {
+  let down = true;
+  const tg = installTelegram({ fail: (m, b) => m === 'sendMessage' && String(b?.chat_id) === CH && down });
+  const env = shopEnv();
+  await buy(env, U);
+  assert.equal(notice(env).status, 'failed');
+  down = false;
+  await sendPhoto(env, U);
+  assert.equal(order(env, 1).status, 'review');
+  const n = notice(env);
+  assert.equal(n.status, 'sent', 'forced before the receipt, ignoring the backoff');
+  const photo = tg.of('sendPhoto').at(-1).body;
+  assert.equal(photo.reply_to_message_id, Number(n.telegram_message_id));
+  const order_of_calls = tg.calls.filter((c) => String(c.body?.chat_id) === CH).map((c) => c.method);
+  assert.ok(order_of_calls.lastIndexOf('sendMessage') < order_of_calls.lastIndexOf('sendPhoto'));
+});
+
+test('outbox: if the notice still cannot be sent, the receipt is still delivered with the order number and no reply link', async () => {
+  const tg = installTelegram({ fail: (m, b) => m === 'sendMessage' && String(b?.chat_id) === CH });
+  const env = shopEnv();
+  await buy(env, U);
+  await sendPhoto(env, U);
+  const photo = tg.of('sendPhoto').at(-1).body;
+  assert.equal(photo.reply_to_message_id, undefined);
+  assert.match(photo.caption, /#1/);
+  assert.equal(order(env, 1).status, 'review');
+});
+
+test('outbox: approval, rejection and delivery from the channel are unaffected by the notice', async () => {
+  const tg = installTelegram();
+  const env = await envWithFiles();
+  await buy(env, U);
+  await sendPhoto(env, U);
+  await press(env, Number(OWNER), 's:reject:1');
+  assert.equal(order(env, 1).status, 'rejected');
+  await press(env, V, 's:toggle:i'); await press(env, V, 's:checkout'); await press(env, V, 's:size:A4');
+  await sendPhoto(env, V);
+  await press(env, Number(OWNER), 's:approve:2');
+  assert.equal(order(env, 2).status, 'approved');
+  assert.equal(tg.of('sendDocument').length > 0, true, 'files were delivered');
+  assert.deepEqual(rows(env, 'SELECT status FROM shop_order_notifications ORDER BY order_id').map((r) => r.status), ['sent', 'sent']);
+});
+
+test('outbox: a stranger cannot trigger the order notice or the owner-only receipt resend', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  const before = tg.calls.length;
+  await sendText(env, V, '/receipt 1');
+  assert.equal(tg.calls.slice(before).some((c) => String(c.body?.chat_id) === CH), false);
+});
+
+// ---------------------------------------------------------------- outbox hardening: timeout, /retry_notice, receipt fallback, real status
+// Wrap the recording fake: `pred(method, body)` returns 'timeout' | 'timeout_after_accept' | 'network' to simulate those failures.
+function breakFetch(tg, pred) {
+  const inner = globalThis.fetch; const signals = [];
+  globalThis.fetch = async (url, init = {}) => {
+    signals.push(init.signal);
+    const method = String(url).split('/').pop();
+    const body = init.body && !(init.body instanceof FormData) ? JSON.parse(init.body) : null;
+    const how = pred(method, body);
+    if (!how) return inner(url, init);
+    if (how === 'timeout_after_accept') await inner(url, init); // Telegram accepted it, the answer never arrived
+    else tg.calls.push({ url: String(url), method, body });
+    if (how === 'network') throw new TypeError('fetch failed https://api.telegram.org/bot123456:TEST_SHOP_TOKEN/' + method);
+    throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+  };
+  tg.signals = signals; return tg;
+}
+const toChannel = (m, b) => m === 'sendMessage' && String(b?.chat_id) === CH;
+
+test('timeout: every Telegram JSON call carries an AbortSignal and the limit is far below the outbox lease', async () => {
+  const tg = installTelegram(); breakFetch(tg, () => null);
+  const env = shopEnv();
+  await buy(env, U);
+  assert.ok(tg.signals.length > 3 && tg.signals.every((x) => x && typeof x.aborted === 'boolean'), 'AbortSignal on every call');
+  assert.ok(TG_TIMEOUT_MS <= NOTIFY_LEASE_MS / 4, 'timeout ' + TG_TIMEOUT_MS + ' ms vs lease ' + NOTIFY_LEASE_MS + ' ms');
+});
+
+test('timeout: a Telegram timeout on the order notice is recorded in the outbox, never affects the order, and the retry succeeds', async () => {
+  const tg = installTelegram(); let hang = true; breakFetch(tg, (m, b) => hang && toChannel(m, b) && 'timeout');
+  const env = shopEnv();
+  const r = await (async () => { await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout'); return press(env, U, 's:size:A4'); })();
+  assert.equal(r.status, 200);
+  assert.deepEqual([order(env, 1).status, userRow(env).s], ['pending', '[]']);
+  const n = notice(env);
+  assert.deepEqual([n.status, n.attempts, n.last_error, n.lease_token], ['failed', 1, 'telegram_sendMessage_timeout', null]);
+  hang = false; dueNow(env);
+  assert.equal(await processOrderNotifications(env), 1);
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['sent', 2]);
+});
+
+test('timeout: a dropped connection is recorded without the URL or bot token', async () => {
+  const tg = installTelegram(); breakFetch(tg, (m, b) => toChannel(m, b) && 'network');
+  const env = shopEnv();
+  await buy(env, U);
+  const n = notice(env);
+  assert.equal(n.last_error, 'telegram_sendMessage_network_error');
+  assert.doesNotMatch(n.last_error, /TEST_SHOP_TOKEN|api\.telegram/);
+  assert.equal(order(env, 1).status, 'pending');
+});
+
+test('duplicates: a timeout AFTER Telegram accepted the notice yields exactly one duplicate on retry (documented ambiguity), never zero and never more', async () => {
+  const tg = installTelegram(); let first = true;
+  breakFetch(tg, (m, b) => { if (first && toChannel(m, b)) { first = false; return 'timeout_after_accept'; } return null; });
+  const env = shopEnv();
+  await buy(env, U);
+  assert.equal(notice(env).status, 'failed');
+  assert.equal(channelMsgs(tg).length, 1, 'Telegram already has the first copy');
+  dueNow(env); await processOrderNotifications(env); await processOrderNotifications(env);
+  assert.equal(channelMsgs(tg).length, 2, 'one duplicate in the ambiguity window');
+  assert.equal(notice(env).status, 'sent');
+});
+
+test('retry_notice: the owner re-queues a failed notice after the attempt cap; the outbox (not the command) sends it', async () => {
+  const tg = installTelegram(); let down = true;
+  breakFetch(tg, (m, b) => down && toChannel(m, b) && 'timeout');
+  const env = shopEnv();
+  await buy(env, U);
+  for (let i = 0; i < 15; i++) { dueNow(env); await processOrderNotifications(env); }
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['failed', 12]);
+  dueNow(env); assert.equal(await processOrderNotifications(env), 0, 'the cap holds without the command');
+  down = false;
+  // the helper itself sends nothing
+  const before = tg.calls.length;
+  assert.match(await retryOrderNotice(env, 1), /أُعيد إشعار الطلب #1/);
+  assert.equal(tg.calls.length, before, 'no Telegram call from the command logic');
+  assert.deepEqual([notice(env).status, notice(env).attempts, notice(env).lease_token, notice(env).lease_expires_at], ['pending', 0, null, null]);
+  await processOrderNotifications(env);
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['sent', 1]);
+  assert.ok(notice(env).telegram_message_id && notice(env).sent_at, 'delivered by the outbox');
+});
+
+test('retry_notice: owner command end to end, and a non-owner is refused with no change', async () => {
+  const tg = installTelegram(); let down = true;
+  const t2 = breakFetch(tg, (m, b) => down && toChannel(m, b) && 'timeout');
+  const env = shopEnv();
+  await buy(env, U);
+  env.DB.db.exec("UPDATE shop_order_notifications SET attempts=12,next_attempt_at=0");
+  await sendText(env, V, '/retry_notice 1');
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['failed', 12], 'a stranger changes nothing');
+  assert.equal(tg.of('sendMessage').some((c) => String(c.body.chat_id) === String(V) && /retry|أُعيد/.test(c.body.text)), false, 'slash commands from non-owner chats are ignored, as for /receipt');
+  down = false;
+  await sendText(env, Number(OWNER), '/retry_notice 1');
+  assert.match(tg.of('sendMessage').filter((c) => String(c.body.chat_id) === OWNER).at(-1).body.text, /أُعيد إشعار الطلب #1/);
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['sent', 1], 'the outbox sweep delivered it');
+  assert.ok(notice(env).telegram_message_id, 'the notice reached the channel through the outbox');
+});
+
+test('retry_notice: refuses sent, skipped, pending, sending, unknown orders, orders without an outbox row, closed orders and bad syntax', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U); // order 1, notice sent
+  assert.match(await retryOrderNotice(env, 1), /أُرسل بالفعل/);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='skipped',telegram_message_id=NULL");
+  assert.match(await retryOrderNotice(env, 1), /تم تخطيه/);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='pending'");
+  assert.match(await retryOrderNotice(env, 1), /وسيُرسل تلقائياً/);
+  env.DB.db.exec(`UPDATE shop_order_notifications SET status='sending',lease_token='x',lease_expires_at=${Date.now() + 60000}`);
+  assert.match(await retryOrderNotice(env, 1), /وسيُرسل تلقائياً/);
+  assert.match(await retryOrderNotice(env, 999), /غير موجود/);
+  await seedOrder(env, { id: 50, user: V, status: 'pending' });
+  assert.match(await retryOrderNotice(env, 50), /لا يوجد سجل إشعار/);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='failed',lease_token=NULL,lease_expires_at=NULL");
+  env.DB.db.exec("UPDATE shop_orders SET status='approved' WHERE id=1");
+  assert.match(await retryOrderNotice(env, 1), /ولن يُرسل/);
+  assert.equal(notice(env).status, 'failed', 'a refused retry leaves the row untouched');
+  await sendText(env, Number(OWNER), '/retry_notice abc');
+  assert.match(tg.of('sendMessage').filter((c) => String(c.body.chat_id) === OWNER).at(-1).body.text, /الصيغة: \/retry_notice/);
+});
+
+test('retry_notice: the claim is atomic - only a failed row changes and a concurrent double command re-queues once', async () => {
+  installTelegram(); breakFetch({ calls: [] }, () => null);
+  const env = shopEnv();
+  await buy(env, U);
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='failed',attempts=12,telegram_message_id=NULL,sent_at=NULL");
+  const [a, b] = await Promise.all([retryOrderNotice(env, 1), retryOrderNotice(env, 1)]);
+  assert.equal([a, b].filter((x) => /أُعيد/.test(x)).length, 1, 'exactly one command wins');
+  assert.equal([a, b].filter((x) => /وسيُرسل تلقائياً|تغيّرت/.test(x)).length, 1, 'the other is told it is already queued or changed');
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['pending', 0]);
+});
+
+test('receipt: when the reply is rejected the receipt is retried ONCE without reply fields, same photo, order number and buttons', async () => {
+  const tg = installTelegram({ fail: (m, b) => m === 'sendPhoto' && b?.reply_to_message_id !== undefined });
+  const env = shopEnv();
+  await buy(env, U);
+  const noticeId = Number(notice(env).telegram_message_id);
+  await sendPhoto(env, U);
+  const photos = tg.of('sendPhoto');
+  assert.equal(photos.length, 2, 'one rejected attempt with reply, one delivered without');
+  assert.equal(photos[0].body.reply_to_message_id, noticeId);
+  const ok = photos[1].body;
+  assert.equal(ok.reply_to_message_id, undefined); assert.equal(ok.allow_sending_without_reply, undefined);
+  assert.deepEqual([ok.chat_id, ok.photo, ok.caption], [photos[0].body.chat_id, photos[0].body.photo, photos[0].body.caption]);
+  assert.match(ok.caption, /#1/);
+  assert.deepEqual(ok.reply_markup.inline_keyboard[0].map((x) => x.callback_data), ['s:approve:1', 's:reject:1']);
+  assert.match(tg.texts().at(-1), /قيد مراجعة الإدارة/, 'the customer is told it arrived');
+  assert.equal(order(env, 1).status, 'review');
+});
+
+test('receipt: a successful first attempt sends exactly one photo (no duplicate)', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  await buy(env, U);
+  await sendPhoto(env, U);
+  assert.equal(tg.of('sendPhoto').length, 1);
+  assert.notEqual(tg.of('sendPhoto')[0].body.reply_to_message_id, undefined);
+});
+
+test('receipt: after a timeout (ambiguous) the photo is NOT re-sent without reply, to avoid a second copy; the owner can use /receipt', async () => {
+  const tg = installTelegram(); breakFetch(tg, (m) => m === 'sendPhoto' && 'timeout_after_accept');
+  const env = shopEnv();
+  await buy(env, U);
+  await sendPhoto(env, U);
+  assert.equal(tg.of('sendPhoto').length, 1);
+  assert.match(tg.texts().at(-1), /تعذّر إرساله إلى قناة المراجعة/);
+  assert.equal(order(env, 1).status, 'review');
+});
+
+test('receipt: both attempts rejected keeps the order in review for /receipt and tells the customer', async () => {
+  const tg = installTelegram({ fail: (m) => m === 'sendPhoto' });
+  const env = shopEnv();
+  await buy(env, U);
+  await sendPhoto(env, U);
+  assert.equal(tg.of('sendPhoto').length, 2);
+  assert.equal(order(env, 1).status, 'review');
+  assert.equal(order(env, 1).receipt_file_id, 'RECEIPT_' + U);
+});
+
+test('status: a fresh notice says pending; a delayed notice sent after the receipt shows the real status (review), not a fixed pending', async () => {
+  const tg = installTelegram(); let down = true;
+  breakFetch(tg, (m, b) => down && toChannel(m, b) && 'timeout');
+  const env = shopEnv();
+  await buy(env, U);
+  assert.equal(notice(env).status, 'failed');
+  down = false;
+  await sendPhoto(env, U);
+  const t = channelMsgs(tg).at(-1).body.text;
+  assert.match(t, /review/);
+  assert.doesNotMatch(t, /pending/);
+  assert.doesNotMatch(t, /سيصل الإيصال لاحقاً/);
+  const tg2 = installTelegram(); const env2 = shopEnv();
+  await buy(env2, U);
+  assert.match(channelMsgs(tg2)[0].body.text, /pending/);
+});
+
+test('timeout: error text kept in the outbox hides token-like strings but keeps the readable error codes', async () => {
+  const tg = installTelegram(); breakFetch(tg, (m, b) => toChannel(m, b) && 'network');
+  const env = shopEnv();
+  await buy(env, U);
+  assert.equal(notice(env).last_error, 'telegram_sendMessage_network_error');
+}); 
+
+// ---------------------------------------------------------------- outbox sweep after the webhook reply (ctx.waitUntil)
+let ctxUpdateId = 880000;
+function makeCtx({ throwOnWaitUntil = false } = {}) {
+  const tasks = [];
+  return { tasks, waitUntil(p) { if (throwOnWaitUntil) throw new Error('waitUntil_unavailable'); tasks.push(p); }, settled: () => Promise.allSettled(tasks) };
+}
+const hookCtx = (env, ctx, update) => worker.fetch(new Request('https://w.test/shop-tg/' + SECRET, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': SECRET }, body: JSON.stringify({ update_id: ++ctxUpdateId, ...update }) }), env, ctx);
+const startMsg = (id) => ({ message: { message_id: 5, text: '/start', from: { id, first_name: 'U', username: 'u' + id }, chat: { id } } });
+// Hold every channel notice until `release()` is called.
+function gateChannel() {
+  const inner = globalThis.fetch; let release; const gate = new Promise((r) => { release = r; }); let held = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = String(url).split('/').pop();
+    const body = init.body && !(init.body instanceof FormData) ? JSON.parse(init.body) : null;
+    if (method === 'sendMessage' && String(body?.chat_id) === CH) { held++; await gate; }
+    return inner(url, init);
+  };
+  return { release: () => release(), held: () => held };
+}
+async function withDueFailedNotice(env, tg) {
+  // order 1 whose notice failed while the channel was down; the channel is healthy again and the retry is due
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => { const b = init.body && !(init.body instanceof FormData) ? JSON.parse(init.body) : null; if (String(url).endsWith('/sendMessage') && String(b?.chat_id) === CH) { tg.calls.push({ method: 'sendMessage', body: b, url: String(url) }); return new Response('{"ok":false}', { status: 400 }); } return inner(url, init); };
+  await buy(env, U);
+  globalThis.fetch = inner;
+  assert.equal(notice(env).status, 'failed'); dueNow(env);
+}
+
+test('waitUntil: the webhook reply does not wait for the outbox sweep or Telegram', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await withDueFailedNotice(env, tg);
+  const g = gateChannel(); const ctx = makeCtx();
+  const res = await hookCtx(env, ctx, startMsg(V)); // resolves although the channel send is held
+  assert.equal(res.status, 200); assert.equal(await res.text(), 'ok');
+  assert.equal(ctx.tasks.length, 1, 'exactly one background task was registered');
+  assert.notEqual(notice(env).status, 'sent', 'the reply was returned before the notice was delivered');
+  await new Promise((r) => setTimeout(r, 20)); assert.equal(g.held(), 1, 'the background task is blocked on Telegram, yet the reply already went out');
+  g.release(); const settled = await ctx.settled();
+  assert.deepEqual(settled.map((x) => x.status), ['fulfilled']);
+  assert.equal(notice(env).status, 'sent');
+});
+
+test('waitUntil: still at most 3 notices per webhook', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  for (const u of [5001, 5002, 5003, 5004, 5005]) await seedOrder(env, { user: u, status: 'pending' });
+  const now = Date.now();
+  for (const r of rows(env, 'SELECT id FROM shop_orders')) env.DB.db.prepare("INSERT INTO shop_order_notifications(order_id,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,'failed',1,0,?,?)").run(r.id, now, now);
+  const ctx = makeCtx();
+  await hookCtx(env, ctx, startMsg(V)); await ctx.settled();
+  assert.equal(rows(env, "SELECT 1 FROM shop_order_notifications WHERE status='sent'").length, 3, 'bounded to 3 per webhook');
+  const ctx2 = makeCtx(); await hookCtx(env, ctx2, startMsg(V)); await ctx2.settled();
+  assert.equal(rows(env, "SELECT 1 FROM shop_order_notifications WHERE status='sent'").length, 5);
+});
+
+test('waitUntil: a failing background sweep is logged, never rejects and never changes the webhook reply', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  const logged = []; const realErr = console.error; console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const real = env.DB.prepare;
+    env.DB.prepare = (sql) => /FROM shop_order_notifications WHERE attempts/.test(sql) ? { bind: () => ({ all: async () => { throw new Error('d1_sweep_down 123456:TEST_SHOP_TOKEN'); } }) } : real(sql);
+    const ctx = makeCtx();
+    const res = await hookCtx(env, ctx, startMsg(V));
+    assert.equal(res.status, 200);
+    const settled = await ctx.settled();
+    assert.deepEqual(settled.map((x) => x.status), ['fulfilled'], 'no unhandled rejection');
+    assert.ok(logged.some((l) => /shopbot_order_notice_sweep_failed/.test(l)), 'error logged: ' + logged.join('|'));
+    assert.ok(!logged.some((l) => /TEST_SHOP_TOKEN/.test(l)), 'token-like text is redacted in the log');
+  } finally { console.error = realErr; }
+});
+
+test('waitUntil: if registering the background task throws, the reply is still ok and the problem is logged', async () => {
+  installTelegram(); const env = shopEnv();
+  const logged = []; const realErr = console.error; console.error = (...a) => logged.push(a.join(' '));
+  try {
+    const res = await hookCtx(env, makeCtx({ throwOnWaitUntil: true }), startMsg(V));
+    assert.equal(res.status, 200); assert.equal(await res.text(), 'ok');
+    assert.ok(logged.some((l) => /shopbot_order_notice_sweep_failed/.test(l)));
+  } finally { console.error = realErr; }
+});
+
+test('waitUntil: without an ExecutionContext the sweep is awaited inline (previous behaviour)', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await withDueFailedNotice(env, tg);
+  const res = await worker.fetch(new Request('https://w.test/shop-tg/' + SECRET, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': SECRET }, body: JSON.stringify({ update_id: ++ctxUpdateId, ...startMsg(V) }) }), env);
+  assert.equal(res.status, 200);
+  assert.equal(notice(env).status, 'sent', 'already delivered when the reply is returned');
+});
+
+test('waitUntil: the receipt path, /receipt and /retry_notice keep working through a real ExecutionContext', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, U);
+  const ctx = makeCtx();
+  await hookCtx(env, ctx, { message: { message_id: 6, from: { id: U, first_name: 'U' }, chat: { id: U }, photo: [{ file_id: 'small', file_unique_id: 'us' }, { file_id: 'RECEIPT_' + U, file_unique_id: 'u' }] } });
+  await ctx.settled();
+  assert.equal(order(env, 1).status, 'review');
+  assert.equal(tg.of('sendPhoto').length, 1);
+  await hookCtx(env, ctx, { message: { message_id: 8, text: '/receipt 1', from: { id: Number(OWNER), first_name: 'O' }, chat: { id: Number(OWNER) } } });
+  assert.equal(tg.of('sendPhoto').length, 2, '/receipt resent the receipt');
+  env.DB.db.exec("UPDATE shop_order_notifications SET status='failed',attempts=12,telegram_message_id=NULL,sent_at=NULL");
+  const ctx2 = makeCtx();
+  await hookCtx(env, ctx2, { message: { message_id: 9, text: '/retry_notice 1', from: { id: Number(OWNER), first_name: 'O' }, chat: { id: Number(OWNER) } } });
+  await ctx2.settled();
+  assert.deepEqual([notice(env).status, notice(env).attempts], ['sent', 1], '/retry_notice re-queued and the background sweep delivered it');
 });
