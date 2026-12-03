@@ -152,11 +152,10 @@ async function createOrder(env, chat, uid, size) {
     }
   }
   if(oid===null) throw new Error('order_id_conflict');
-  const payment=env.SHOP_PAYMENT_INSTRUCTIONS||'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.';
-  // The order is committed: a failing notification must never turn it into an error (the customer sees it under "my orders").
+  // The customer sees only the order confirmation, the ZainCash destination, and a support option.
+  // Admin order details and receipt controls are handled in the private receipts channel.
   try {
-  await say(env,chat,`تم إنشاء طلبك رقم <b>#${oid}</b>\nالإجمالي: <b>${money(total)}</b>\n\n${esc(payment)}\n\nبعد التحويل أرسل صورة وصل الدفع هنا. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.`);
-  if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`طلب جديد #${oid} من العميل ${uid} — ${money(total)}`).catch(()=>{});
+    await say(env,chat,`تم تسجيل طلبك بنجاح ✅\nرقم الطلب: <b>#${oid}</b>\nالمبلغ المطلوب: <b>${money(total)}</b>\n\nحوّل المبلغ عبر زين كاش إلى الرقم:\n<b>07807958727</b>\n\nبعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.`,kb([[{text:'💬 ما عندي زين كاش — أريد أتواصل',callback_data:'s:support'}]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
 }
 async function showSamples(env,chat,uid) {
@@ -260,31 +259,32 @@ async function receiveReceipt(env, m) {
   const saved=await env.DB.prepare("UPDATE shop_orders SET status='review',receipt_file_id=?,receipt_file_unique_id=?,receipt_caption=?,updated_at=? WHERE id=? AND telegram_id=? AND status='pending'")
     .bind(photo.file_id,photo.file_unique_id||null,String(m.caption||'').slice(0,500),Date.now(),o.id,uid).run();
   if(!saved.meta.changes) { await say(env,m.chat.id,'وصل إيصال آخر لهذا الطلب أو تغيّرت حالته. إذا تحتاج مساعدة تواصل مع الدعم.'); return true; }
-  await say(env,m.chat.id,'وصل الإيصال ✅ طلبك الآن قيد مراجعة الإدارة.').catch(()=>{});
-  // The order is already in 'review'. A failed owner notification must not fail the whole update (a retry
-  // would find no pending order and the receipt would be lost); the owner can recover it with /receipt <id>.
-  await notifyOwnerReceipt(env,o.id,photo.file_id,o.total_usd_cents,uid);
+  // Send the receipt to the private admin channel only. Never copy it to the owner's bot DM.
+  const notified=await notifyOwnerReceipt(env,o.id,photo.file_id,o.total_usd_cents,uid);
+  if(notified) {
+    // Remove the customer's uploaded photo from the bot chat; keep only the confirmation message.
+    await tg(env,'deleteMessage',{chat_id:m.chat.id,message_id:m.message_id}).catch((e) => {
+      console.error('shopbot_customer_receipt_delete_failed',String(e?.message||'').slice(0,120));
+    });
+    await say(env,m.chat.id,'وصل إيصالك بنجاح ✅ طلبك الآن قيد مراجعة الإدارة.').catch(()=>{});
+  } else {
+    await say(env,m.chat.id,'تم استلام الإيصال، لكن تعذّر إرساله إلى قناة المراجعة حالياً. احتفظ بهذه الرسالة وسنتابع الطلب.').catch(()=>{});
+  }
   return true;
 }
 async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
-  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
-
-  // Send a copy to the private receipts channel. Failure here must not block owner review.
-  if(env.SHOP_RECEIPTS_CHANNEL_ID) {
-    try {
-      await tg(env,'sendPhoto',{chat_id:env.SHOP_RECEIPTS_CHANNEL_ID,photo:fileId,caption});
-    } catch(e) {
-      console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
-    }
+  const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+  if(!channel) {
+    console.error('shopbot_receipts_channel_missing');
+    return false;
   }
-
-  // Keep approval controls in the owner's private chat only.
-  if(!env.SHOP_OWNER_ID) return false;
+  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
   try {
-    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    // The only receipt destination. Approval/rejection controls live on this channel post.
+    await tg(env,'sendPhoto',{chat_id:channel,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
     return true;
   } catch(e) {
-    console.error('shopbot_owner_receipt_failed',String(e?.message||'').slice(0,120));
+    console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
     return false;
   }
 }
@@ -378,8 +378,9 @@ async function deliver(env, orderId, adminId) {
 async function callback(env, cb) {
   const data=String(cb.data||'').split(':'), action=data[1], uid=String(cb.from.id), chat=cb.message?.chat?.id;
   const admin=uid===String(env.SHOP_OWNER_ID||'');
+  const receiptsChannel=String(chat)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
   if(action==='approve'||action==='reject') {
-    if(!admin) return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'غير مصرّح'});
+    if(!admin || !receiptsChannel) return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'غير مصرّح أو أن الزر ليس من قناة الإيصالات'});
     const id=Number(data[2]);
     if(action==='approve') { const result=await deliver(env,id,uid); await tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:result.slice(0,180)}); }
     else {
