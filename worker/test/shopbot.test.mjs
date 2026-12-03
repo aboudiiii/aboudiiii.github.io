@@ -246,28 +246,16 @@ test('receipt is not sent to owner DM and channel buttons are restricted to owne
   assert.equal(tg.of('sendPhoto')[0].body.reply_markup.inline_keyboard[0].length, 2);
 });
 
-test('channel receipt failure does not block owner notification', async () => {
+test('channel receipt failure does not leak receipt to owner DM and keeps the order recoverable', async () => {
   const channel = '-1003943704540';
-  const tg = installTelegram({
-    fail: (method, body) => method === 'sendPhoto' && body?.chat_id === channel
-  });
+  const tg = installTelegram({ fail: (method, body) => method === 'sendPhoto' && body?.chat_id === channel });
   const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
-
   await buy(env, U);
   const result = await sendPhoto(env, U);
-
   assert.equal(result.status, 200);
-  assert.deepEqual(
-    [order(env, 1).status, order(env, 1).receipt_file_id],
-    ['review', 'RECEIPT_' + U]
-  );
-
-  const ownerCopy = tg.of('sendPhoto').find((c) => c.body.chat_id === OWNER);
-  assert.ok(ownerCopy, 'owner must still receive the receipt');
-  assert.deepEqual(
-    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
-    ['s:approve:1', 's:reject:1']
-  );
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
+  assert.equal(tg.of('sendPhoto').length, 0, 'no private owner copy');
+  assert.match(tg.texts().at(-1), /تعذّر إرساله إلى قناة المراجعة/);
 });
 
 
@@ -455,14 +443,17 @@ test('free samples: three per user, whitelist only, stamped PDF, reservation rel
   assert.equal(one(env2, 'SELECT COUNT(*) n FROM shop_samples').n, 0);
 });
 
-test('support relay: customer message reaches the owner and the owner reply reaches the customer', async () => {
+test('support relay: customer message goes only to private channel; owner replies from channel to customer chat', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
   await press(env, U, 's:support');
   await sendText(env, U, 'I need help <b>');
-  const toOwner = tg.of('sendMessage').find((c) => c.body.chat_id === OWNER);
-  assert.match(toOwner.body.text, /I need help &lt;b&gt;/, 'HTML-escaped');
-  await webhook(env, { message: { message_id: 9, text: 'here you go', from: { id: Number(OWNER) }, chat: { id: Number(OWNER) }, reply_to_message: { message_id: Number(one(env, 'SELECT owner_message_id m FROM shop_support_links').m) } } });
+  const toChannel = tg.of('sendMessage').find((c) => c.body.chat_id === channel && /I need help &lt;b&gt;/.test(c.body.text));
+  assert.ok(toChannel, 'support message is posted in channel');
+  assert.equal(tg.of('sendMessage').some((c) => c.body.chat_id === OWNER), false, 'never send support DM to owner');
+  const ownerReply = await webhook(env, { channel_post: { message_id: 77, text: 'here you go', from: { id: Number(OWNER) }, chat: { id: channel }, reply_to_message: { message_id: toChannel.body.message_id || one(env, 'SELECT owner_message_id m FROM shop_support_links').m } } });
+  assert.equal(ownerReply.status, 200);
   assert.ok(tg.of('sendMessage').some((c) => c.body.chat_id === String(U) && /here you go/.test(c.body.text)));
 });
 
