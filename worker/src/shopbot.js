@@ -155,7 +155,7 @@ async function createOrder(env, chat, uid, size) {
   // The customer sees only the order confirmation, the ZainCash destination, and a support option.
   // Admin order details and receipt controls are handled in the private receipts channel.
   try {
-    await say(env,chat,`تم تسجيل طلبك بنجاح ✅\nرقم الطلب: <b>#${oid}</b>\nالمبلغ المطلوب: <b>${money(total)}</b>\n\nحوّل المبلغ عبر زين كاش إلى الرقم:\n<b>07807958727</b>\n\nبعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.`,kb([[{text:'💬 ما عندي زين كاش — أريد أتواصل',callback_data:'s:support'}]]));
+    const paymentText=env.STAGING==='true'\n      ? `تم تسجيل طلبك بنجاح للاختبار ✅\\nرقم الطلب: <b>#${oid}</b>\\nالمبلغ التجريبي: <b>${money(total)}</b>\\n\\n<b>TEST MODE - NO REAL PAYMENT.</b>\\nهذا طلب اختبار على النسخة التجريبية. لا تحوّل أي أموال ولا ترسل دفعة حقيقية.`\n      : `تم تسجيل طلبك بنجاح ✅\\nرقم الطلب: <b>#${oid}</b>\\nالمبلغ المطلوب: <b>${money(total)}</b>\\n\\nحوّل المبلغ عبر زين كاش إلى الرقم:\\n<b>07807958727</b>\\n\\nبعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.`;\n    await say(env,chat,paymentText,kb([[{text:'💬 ما عندي زين كاش — أريد أتواصل',callback_data:'s:support'}]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
 }
 async function showSamples(env,chat,uid) {
@@ -486,7 +486,7 @@ export async function shopWebhook(req,env,url) {
     if(update.message || update.channel_post) {
       const m=update.message || update.channel_post;
       if(m.from?.id) await user(env,m.from);
-      if(m.photo) await receiveReceipt(env,m);
+      if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
       else if(/^\/start/.test(m.text||'')) {
         const payload=(m.text||'').trim().split(/\s+/,2)[1]||'';
         const match=payload.match(/^ref_(\d{5,20})$/);
@@ -509,9 +509,17 @@ export async function shopWebhook(req,env,url) {
         if(support?.active_mode==='support') {
           const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
           if(!channel) throw new Error('support_channel_missing');
-          const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+(m.text?esc(m.text):'أرسل العميل مرفقاً؛ الرد على هذه الرسالة لإرسال ردك إليه.'));
-          if(!m.text) await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
-          await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
+          let channelMessageId;
+          if(m.text) {
+            const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+esc(m.text));
+            channelMessageId=sent.message_id;
+          } else {
+            const copied=await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
+            channelMessageId=copied.message_id;
+            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\nللرد على الزبون: اضغط رد على هذا التعريف أو على المرفق.');
+            await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(info.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
+          }
+          await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(channelMessageId),String(m.from.id),String(m.message_id),Date.now()).run();
           await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
           await say(env,m.chat.id,'وصلت رسالتك للدعم. سنرد عليك هنا.');
         } else if(m.text && !m.text.startsWith('/')) {
