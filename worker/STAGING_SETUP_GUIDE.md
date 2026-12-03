@@ -52,7 +52,7 @@ node scripts/staging-assets.mjs --upload                      # dry run: lists 5
 node scripts/staging-assets.mjs --upload --execute            # tiny synthetic objects, staging bucket only
 node scripts/verify-r2-assets.mjs --bucket hayali-shop-files-staging   # read-only: expect 534/534 OK
 ```
-Expected after migrations and seed: migrations 0001–0011 applied, 16 products, 7 countries, 5 test coupons (`STG-VALID10`, `STG-LAST1`, `STG-FULL`, `STG-EXPIRED`, `STG-OFF`), 4 synthetic accounts, marker `shop_meta('environment')='staging'`.
+Expected after migrations and seed: migrations 0001–0012 applied, 16 products, 7 countries, 5 test coupons (`STG-VALID10`, `STG-LAST1`, `STG-FULL`, `STG-EXPIRED`, `STG-OFF`), 4 synthetic accounts, marker `shop_meta('environment')='staging'`.
 One-migration-at-a-time alternative with the production safeguards (sha256, bookmark, next-pending order) plus staging confirmation:
 ```powershell
 node scripts/d1-migrate-one.mjs --env staging --db hayali-staging --confirm-staging "MIGRATE STAGING hayali-staging" --file <migration> --sha256 <sha> --bookmark <bookmark> --confirm "APPLY <migration>"          # dry run

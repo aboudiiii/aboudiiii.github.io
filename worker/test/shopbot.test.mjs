@@ -21,9 +21,6 @@ test('all migrations apply in order on a fresh database; 0011 can be re-run; cat
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
   assert.equal(files.length, 12);
-  assert.ok(files.at(-1).startsWith('0012_shared_cart_and_currency'), 'shared cart and currency migration is included');
-  assert.equal(one(env, "SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").setting_value, '1500');
-  assert.ok(env.DB.db.prepare('PRAGMA table_info(shop_users)').all().some((column) => column.name === 'web_cart_size'));
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
@@ -148,6 +145,86 @@ test('country pricing multiplier is applied server-side', async () => {
   await buy(env, U, 'i');
   assert.equal(order(env, 1).total_usd_cents, 980);
 });
+
+
+// ---------------------------------------------------------------- shared website cart
+ test('website cart session is validated, one-time, and carries the selected size into Telegram checkout', async () => {
+  const tg=installTelegram();
+  const env=shopEnv();
+  const response=await worker.fetch(new Request('https://w.test/api/shop/cart/session',{method:'POST',headers:{'content-type':'application/json',Origin:'https://aboudiiii.github.io'},body:JSON.stringify({items:['i','k'],size:'Letter'})}),env);
+  assert.equal(response.status,200);
+  const payload=await response.json();
+  assert.equal(payload.ok,true);
+  assert.match(payload.token,/^[a-f0-9]{48}$/);
+  assert.ok(payload.expiresAt>Date.now());
+  assert.equal(one(env,'SELECT COUNT(*) n FROM shop_cart_sessions').n,1);
+  assert.equal(one(env,'SELECT selected_items FROM shop_cart_sessions').selected_items,'[\"i\",\"k\"]');
+  await sendText(env,U,'/start cart_'+payload.token);
+  assert.equal(one(env,'SELECT selected_items FROM shop_users WHERE telegram_id=?',String(U)).selected_items,'[\"i\",\"k\"]');
+  assert.equal(one(env,'SELECT web_cart_size FROM shop_users WHERE telegram_id=?',String(U)).web_cart_size,'Letter');
+  assert.ok(tg.texts().some(t=>t.includes('تم نقل سلة')));
+  assert.ok(('cart_'+payload.token).length<=64,'Telegram start payload stays within its 64-character limit');
+  await press(env,U,'s:checkout');
+  assert.equal(order(env,1).paper_size,'Letter','checkout uses the website-selected size without asking again');
+  assert.equal(order(env,1).total_usd_cents,900,'two-book automatic discount is server-computed');
+  await sendText(env,U,'/start cart_'+payload.token);
+  assert.equal(one(env,'SELECT COUNT(*) n FROM shop_orders').n,1,'replay cannot create another order');
+ });
+
+test('legacy single-product channel deep links still open a prefilled cart', async () => {
+  installTelegram();
+  const env=shopEnv();
+  await sendText(env,U,'/start o_i_Letter');
+  assert.equal(one(env,'SELECT selected_items FROM shop_users WHERE telegram_id=?',String(U)).selected_items,'[\"i\"]');
+  assert.equal(one(env,'SELECT web_cart_size FROM shop_users WHERE telegram_id=?',String(U)).web_cart_size,'Letter');
+  await press(env,U,'s:checkout');
+  assert.equal(order(env,1).paper_size,'Letter');
+  assert.equal(order(env,1).total_usd_cents,700);
+});
+
+test('website cart endpoint rejects unknown origins, malformed carts, inactive products, and expired/replayed tokens', async () => {
+  installTelegram();
+  const env=shopEnv();
+  const post=body=>worker.fetch(new Request('https://w.test/api/shop/cart/session',{method:'POST',headers:{'content-type':'application/json',Origin:'https://aboudiiii.github.io'},body:JSON.stringify(body)}),env);
+  assert.equal((await worker.fetch(new Request('https://w.test/api/shop/cart/session',{method:'POST',headers:{'content-type':'application/json',Origin:'https://evil.test'},body:JSON.stringify({items:['i'],size:'A4'})}),env)).status,403);
+  assert.equal((await post({items:['i','i'],size:'A4'})).status,400);
+  assert.equal((await post({items:['unknown'],size:'A4'})).status,409);
+  env.DB.db.prepare("UPDATE shop_products SET active=0 WHERE product_key='k'").run();
+  assert.equal((await post({items:['k'],size:'A4'})).status,409);
+  env.DB.db.prepare("UPDATE shop_products SET active=1 WHERE product_key='k'").run();
+  const r=await (await post({items:['i'],size:'A4'})).json();
+  const hash=await import('node:crypto').then(({createHash})=>createHash('sha256').update(r.token).digest('hex'));
+  env.DB.db.prepare('UPDATE shop_cart_sessions SET expires_at=? WHERE token_hash=?').run(Date.now()-1,hash);
+  await sendText(env,U,'/start cart_'+r.token);
+  assert.equal(one(env,'SELECT selected_items FROM shop_users WHERE telegram_id=?',String(U)).selected_items,'[]');
+  assert.equal(one(env,'SELECT COUNT(*) n FROM shop_orders').n,0);
+ });
+
+test('public shop config serves the central FX rate separately from country price multipliers', async () => {
+  const env=shopEnv();
+  const response=await worker.fetch(new Request('https://w.test/api/shop/config',{headers:{Origin:'https://aboudiiii.github.io'}}),env);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{ok:true,usdIqdRate:1500,currencyMode:'dual'});
+  env.DB.db.prepare("UPDATE shop_settings SET setting_value='1450' WHERE setting_key='usd_iqd_rate'").run();
+  const changed=await (await worker.fetch(new Request('https://w.test/api/shop/config'),env)).json();
+  assert.equal(changed.usdIqdRate,1450);
+  assert.equal(one(env,"SELECT price_multiplier FROM shop_countries WHERE code='SA'").price_multiplier,1.4);
+ });
+
+// ---------------------------------------------------------------- automatic bundles
+ test('automatic bundle discounts are applied by the server and stack before coupon percentage', async () => {
+  installTelegram();
+  const env=shopEnv();
+  await press(env,U,'s:toggle:i'); await press(env,U,'s:toggle:k');
+  await press(env,U,'s:toggle:m'); await press(env,U,'s:toggle:a'); await press(env,U,'s:toggle:f'); await press(env,U,'s:toggle:s');
+  await press(env,U,'s:checkout'); await press(env,U,'s:size:A4');
+  assert.deepEqual([order(env,1).subtotal_usd_cents,order(env,1).discount_usd_cents,order(env,1).total_usd_cents],[2400,400,2000]);
+  await ownerCoupon(env,'STACK10',10,10);
+  await press(env,V,'s:toggle:i'); await press(env,V,'s:toggle:k');
+  await useCoupon(env,V,'STACK10');
+  await press(env,V,'s:size:A4');
+  assert.deepEqual([order(env,2).subtotal_usd_cents,order(env,2).discount_usd_cents,order(env,2).total_usd_cents],[1100,290,810]);
+ });
 
 // ---------------------------------------------------------------- coupons
 test('coupon: discount applied, use reserved at creation, released exactly once on cancel', async () => {
@@ -684,4 +761,155 @@ test('concurrency with the atomic design: 5 simultaneous taps -> one order; the 
   const vo = rows(env, 'SELECT coupon_code, discount_usd_cents FROM shop_orders WHERE telegram_id=?', String(V));
   assert.deepEqual(vo.map((x) => ({ ...x })), [{ coupon_code: null, discount_usd_cents: 0 }], 'exhausted coupon is not applied: the order is created at full price, without the coupon');
   assert.equal(coupon(env, 'LAST1').used_count, 1);
+});
+
+// ---------------------------------------------------------------- production-readiness gaps (added 2026-12-03)
+
+test('production checkout (STAGING absent / "false"): real payment instructions, escaped; TEST MODE never appears; missing instructions fall back to support', async () => {
+  const cases = [
+    { name: 'STAGING absent', over: { STAGING: undefined, SHOP_PAYMENT_INSTRUCTIONS: 'ZC <b>123 & co' }, instructions: 'ZC &lt;b&gt;123 &amp; co' },
+    { name: 'STAGING="false"', over: { STAGING: 'false', SHOP_PAYMENT_INSTRUCTIONS: 'ZC <b>123 & co' }, instructions: 'ZC &lt;b&gt;123 &amp; co' },
+    { name: 'instructions missing', over: { STAGING: undefined, SHOP_PAYMENT_INSTRUCTIONS: undefined }, instructions: 'يرجى التواصل مع الدعم' },
+  ];
+  for (const c of cases) {
+    const tg = installTelegram();
+    const env = shopEnv(c.over);
+    await buy(env, U, 'i', 'Letter');
+    assert.equal(order(env, 1).status, 'pending', c.name);
+    const notice = tg.texts().find((t) => t.includes('#1') && t.includes('تم تسجيل طلبك بنجاح'));
+    assert.ok(notice, c.name + ': checkout notice sent');
+    assert.ok(notice.split('\n').includes('\u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u0637\u0644\u0648\u0628: <b>$7.00 \u00b7 10,500 IQD</b>'), c.name + ': exact amount line (label, bold, USD with two decimals, then IQD at the central 1500 rate) -> ' + notice);
+    assert.ok(notice.includes(c.instructions), c.name + ': instructions present and escaped -> ' + notice);
+    assert.ok(notice.includes('أرسل صورة الإيصال'), c.name + ': receipt instruction shown');
+    assert.equal(notice.includes('<b>123'), false, c.name + ': raw HTML from the instructions is not passed through');
+    assert.equal(tg.texts().some((t) => /TEST MODE|NO REAL PAYMENT|للاختبار/.test(t)), false, c.name + ': TEST MODE never appears');
+  }
+});
+
+test('receipt: a failed deleteMessage keeps the order in review, one channel receipt, customer still gets the confirmation', async () => {
+  const tg = installTelegram({ fail: (m) => m === 'deleteMessage' });
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+  await buy(env, U);
+  const r = await sendPhoto(env, U);
+  assert.equal(r.status, 200, 'the webhook does not report an error');
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
+  assert.equal(tg.of('deleteMessage').length, 1, 'deletion was attempted (and failed)');
+  const sent = tg.of('sendPhoto');
+  assert.equal(sent.length, 1, 'exactly one receipt');
+  assert.equal(sent[0].body.chat_id, channel);
+  assert.match(tg.texts().at(-1), /قيد مراجعة الإدارة/, 'customer still receives the confirmation');
+  assert.equal(tg.texts().some((t) => /تعذّر إرساله إلى قناة المراجعة/.test(t)), false, 'no failure notice when the channel delivery worked');
+});
+
+test('receipt: a failed channel delivery never calls deleteMessage (customer photo is kept)', async () => {
+  const channel = '-1003943704540';
+  const tg = installTelegram({ fail: (m, b) => m === 'sendPhoto' && b?.chat_id === channel });
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+  await buy(env, U);
+  await sendPhoto(env, U);
+  assert.equal(order(env, 1).status, 'review');
+  assert.equal(tg.of('deleteMessage').length, 0, 'deleteMessage must not run when the channel did not get the receipt');
+});
+
+test('callback security: owner approve/reject outside the configured receipts channel is refused; the real channel still works', async () => {
+  const tg = installTelegram();
+  const channel = '-1003943704540';
+  const env = await envWithFiles({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+  await seedOrder(env, { id: 1, user: U, items: ['i'], status: 'review' });
+  let cbSeq = 0;
+  const cb = (data, message) => webhook(env, { callback_query: { id: 'cbx' + (++cbSeq), from: { id: Number(OWNER), first_name: 'O' }, data, ...(message === undefined ? {} : { message }) } });
+  const attempts = [
+    ['private chat with the owner', { chat: { id: Number(OWNER) }, message_id: 7 }],
+    ['a different channel', { chat: { id: '-1009999999999' }, message_id: 7 }],
+    ['message without chat', { message_id: 7 }],
+    ['no message at all', undefined],
+  ];
+  for (const [name, message] of attempts) {
+    for (const data of ['s:approve:1', 's:reject:1']) {
+      const before = tg.of('answerCallbackQuery').length;
+      const res = await cb(data, message);
+      assert.equal(res.status, 200, name + ' ' + data);
+      assert.equal(order(env, 1).status, 'review', name + ' ' + data + ': order unchanged');
+      const answers = tg.of('answerCallbackQuery');
+      assert.equal(answers.length, before + 1, name + ' ' + data + ': answered once');
+      assert.match(answers.at(-1).body.text, /غير مصرّح/, name + ' ' + data + ': denial text');
+    }
+  }
+  assert.equal(tg.of('sendDocument').length, 0, 'nothing delivered');
+  assert.equal(tg.calls.some((c) => c.method === 'sendMessage' && String(c.body.chat_id) === String(U)), false, 'customer not notified');
+  assert.equal(rows(env, 'SELECT * FROM shop_delivery_attempts').length, 0, 'no delivery attempt recorded');
+  // legitimate approval from the configured channel still works
+  await press(env, Number(OWNER), 's:approve:1', channel);
+  assert.equal(order(env, 1).status, 'approved');
+  assert.equal(tg.of('sendDocument').length, 1);
+  assert.equal(tg.of('sendDocument')[0].body.chat_id, String(U));
+});
+
+test('support media replies: photo, document and video from the receipts channel reach the right customer via copyMessage; other posts are ignored', async () => {
+  const tg = installTelegram();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+  await seedUser(env, U); await seedUser(env, V);
+  const link = (ownerMsg, user) => env.DB.db.prepare('INSERT INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').run(String(ownerMsg), String(user), '1', Date.now());
+  link(500, U); link(501, V);
+  const post = (id, chat, replyTo, media) => webhook(env, { channel_post: { message_id: id, chat: { id: chat }, ...(replyTo === null ? {} : { reply_to_message: { message_id: replyTo } }), ...media } });
+  const media = [
+    ['photo', { photo: [{ file_id: 'p1' }] }],
+    ['document', { document: { file_id: 'd1' } }],
+    ['video', { video: { file_id: 'v1' } }],
+  ];
+  let id = 600;
+  for (const [kind, m] of media) {
+    const forU = ++id, forV = ++id;
+    assert.equal((await post(forU, channel, 500, m)).status, 200, kind);
+    assert.equal((await post(forV, channel, 501, m)).status, 200, kind);
+    const copies = tg.of('copyMessage');
+    assert.deepEqual(copies.at(-2).body, { chat_id: String(U), from_chat_id: channel, message_id: forU }, kind + ' -> customer U');
+    assert.deepEqual(copies.at(-1).body, { chat_id: String(V), from_chat_id: channel, message_id: forV }, kind + ' -> customer V');
+  }
+  assert.equal(tg.of('copyMessage').length, 6);
+  assert.equal(tg.of('sendMessage').length, 0, 'media replies are copied, not re-sent as text');
+  // negatives: nothing is copied
+  const before = tg.of('copyMessage').length;
+  await post(700, '-1009999999999', 500, media[0][1]);   // another channel
+  await post(701, '-1009999999999', 500, media[1][1]);
+  await post(702, channel, null, media[2][1]);           // no reply target
+  await post(703, channel, 999, media[0][1]);            // unmapped reply target
+  await post(704, channel, 999, media[1][1]);
+  await post(705, channel, 999, media[2][1]);
+  assert.equal(tg.of('copyMessage').length, before, 'no copyMessage for other channel / missing / unmapped target');
+  assert.equal(tg.of('sendMessage').length, 0);
+});
+
+
+test('website cart handoff: the token redeems once, keeps the chosen paper size (no size prompt), and a replay by another user is rejected', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  const created = await worker.fetch(new Request('https://w.test/api/shop/cart/session', { method: 'POST', headers: { 'content-type': 'application/json', Origin: 'https://aboudiiii.github.io' }, body: JSON.stringify({ items: ['i', 'k'], size: 'Letter' }) }), env);
+  assert.equal(created.status, 200);
+  const r = await created.json();
+  assert.match(r.token, /^[a-f0-9]{48}$/);
+  await sendText(env, U, '/start cart_' + r.token);
+  const u = one(env, 'SELECT selected_items,paper_size,web_cart_size FROM shop_users WHERE telegram_id=?', String(U));
+  assert.deepEqual([JSON.parse(u.selected_items), u.paper_size, u.web_cart_size], [['i', 'k'], 'Letter', 'Letter']);
+  await press(env, U, 's:checkout');
+  assert.equal(order(env, 1).paper_size, 'Letter', 'the website size is used for the order');
+  assert.equal(tg.texts().some((t) => t.includes('\u0627\u062e\u062a\u0631 \u062d\u062c\u0645 \u0627\u0644\u0645\u0644\u0641\u0627\u062a')), false, 'the customer is not asked for the size again');
+  await sendText(env, V, '/start cart_' + r.token);
+  assert.equal(one(env, 'SELECT selected_items FROM shop_users WHERE telegram_id=?', String(V)).selected_items, '[]', 'a replayed token gives the second user nothing');
+  assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_orders').n, 1);
+});
+
+test('bot dual currency reads usd_iqd_rate from shop_settings and keeps the country price multiplier a separate rule', async () => {
+  const tg = installTelegram();
+  const env = shopEnv();
+  env.DB.db.prepare("UPDATE shop_settings SET setting_value='1450' WHERE setting_key='usd_iqd_rate'").run();
+  await press(env, U, 's:toggle:i');
+  await press(env, U, 's:cart');
+  const total = (n) => tg.texts().filter((x) => x.includes('\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a')).at(-1);
+  assert.ok(total().includes('<b>$7.00 \u00b7 10,250 IQD</b>'), total());
+  env.DB.db.prepare("UPDATE shop_users SET country='SA' WHERE telegram_id=?").run(String(U));
+  await press(env, U, 's:cart');
+  assert.ok(total().includes('<b>$9.80 \u00b7 14,250 IQD</b>'), total());
 });

@@ -7,7 +7,7 @@ Account decision: **staging runs in a separate Cloudflare account** (section 4).
 | Resource | Production | Where it is declared |
 |---|---|---|
 | Worker | `hayali-reviews` (old code deployed; new ShopBot **not** deployed) | `wrangler.toml` top level |
-| D1 | `hayali` (binding `DB`), migrations 0001–0011 applied, 16 products, shop tables empty | `[[d1_databases]]` |
+| D1 | `hayali` (binding `DB`), migrations 0001–0011 applied; 0012 is a pending local change, 16 products, shop tables empty | `[[d1_databases]]` |
 | R2 | `hayali-shop-files` (binding `SHOP_FILES`), private, 534 verified objects | `[[r2_buckets]]` |
 | Schedules | 3 crons (05:00, 11:00, 17:00 UTC): owner report, channel post, housekeeping | `[triggers]` |
 | Public vars | `ALLOWED_ORIGINS`, `SITE_URL`, `CHANNEL_URL`, `MAIL_FROM_NAME`, `SHOP_READER_URL`, `SHOP_BOT_USERNAME` | `[vars]` |
@@ -21,7 +21,7 @@ Account decision: **staging runs in a separate Cloudflare account** (section 4).
 | Resource | Staging | Why it cannot collide |
 |---|---|---|
 | Worker | `hayali-reviews-staging` (`[env.staging]`, `workers_dev = true`, `account_id` = staging account) | different name, different account, different URL and secret store |
-| D1 | `hayali-staging` (binding `DB` inside `[[env.staging.d1_databases]]`) | own database id; empty; migrations 0001–0011 + synthetic seed |
+| D1 | `hayali-staging` (binding `DB` inside `[[env.staging.d1_databases]]`) | own database id; empty; migrations 0001–0012 + synthetic seed |
 | R2 | `hayali-shop-files-staging` (binding `SHOP_FILES`) | own bucket; synthetic assets only |
 | Schedules | **none** (`[env.staging.triggers] crons = []`) | the channel post and owner report can never run from staging |
 | Vars | `STAGING="true"`, `ALLOWED_ORIGINS` = local origins only, `SITE_URL` local, `SHOP_READER_URL` = staging Worker URL (placeholder until the staging account exists), `SHOP_BOT_USERNAME` = test bot, `CHANNEL_URL=""` | wrangler does not inherit vars; all are declared explicitly |

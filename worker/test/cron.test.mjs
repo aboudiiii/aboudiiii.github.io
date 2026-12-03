@@ -1,6 +1,6 @@
 // scheduled() must keep working in two worlds:
 //  1) production TODAY: the database only has migrations 0001-0003 (no shop_* tables) while the new code is live;
-//  2) after the shop migrations (0004-0011) are applied: daily housekeeping runs, only at the 05:00 UTC cron.
+//  2) after the shop migrations (0004-0012) are applied: daily housekeeping runs, only at the 05:00 UTC cron.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
