@@ -10,7 +10,7 @@ import { adminSummary, adminCoupons } from './admin.js';
 import { sendScheduledReports } from './reports.js';
 import { autopost } from './autopost.js';
 import { trackAnalytics, adminAnalytics } from './analytics.js';
-import { shopWebhook, setupShopWebhook, expireStaleOrders } from './shopbot.js';
+import { shopWebhook, setupShopWebhook, expireStaleOrders, processOrderNotifications } from './shopbot.js';
 import { syncShopOrders } from './shoplink.js';
 import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopData } from './reader.js';
 import { createCartSession, shopPublicConfig } from './shopcart.js';
@@ -23,6 +23,7 @@ export default {
       await autopost(env, controller.scheduledTime).catch((e) => console.error('cron_autopost_failed', errText(e)));   // channel post (3x/day)
       await env.DB.prepare('DELETE FROM analytics_events WHERE created_at < ?').bind(Date.now() - 90 * 86400000).run().catch((e) => console.error('cron_analytics_purge_failed', errText(e)));
       // Shop housekeeping must never break the cron (e.g. before the shop migrations are applied).
+      await processOrderNotifications(env, 20).catch((e) => console.error('shop_order_notice_sweep_failed', errText(e))); // retry admin order notices on every cron
       if (controller.cron === '0 5 * * *') {
         await purgeShopData(env).catch((e) => console.error('shop_purge_failed', errText(e)));
         await expireStaleOrders(env).catch((e) => console.error('shop_expire_failed', errText(e)));
@@ -30,7 +31,7 @@ export default {
       }
     })());
   },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
     const cors = corsHeaders(req, env);
     if (m === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -62,7 +63,7 @@ export default {
       if (p === '/api/subscribe' && m === 'POST') return reply(() => subscribeEmail(req, env));
       if (p === '/api/confirm' && m === 'GET') return confirmEmail(env, url.searchParams.get('t'));
       if (p === '/api/unsubscribe' && m === 'GET') return unsubscribe(env, url.searchParams.get('t'));
-      if (p.startsWith('/shop-tg/') && m === 'POST') return shopWebhook(req, env, url);
+      if (p.startsWith('/shop-tg/') && m === 'POST') return shopWebhook(req, env, url, ctx);
       if (p.startsWith('/setup-shop/') && m === 'GET') return setupShopWebhook(env, url);
       if (p.startsWith('/tg/') && m === 'POST') return webhook(req, env, url);
       if (p.startsWith('/setup/') && m === 'GET') return setup(env, url);
