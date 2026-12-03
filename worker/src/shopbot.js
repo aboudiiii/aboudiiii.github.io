@@ -169,10 +169,9 @@ async function createOrder(env, chat, uid, size) {
           `رقم الطلب: <b>#${oid}</b>`,
           `المبلغ المطلوب: <b>${money(total)}</b>`,
           '',
-          'حوّل المبلغ عبر زين كاش إلى الرقم:',
-          '<b>07807958727</b>',
+          esc(env.SHOP_PAYMENT_INSTRUCTIONS || 'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.'),
           '',
-          'بعد التحويل أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.'
+          'بعد إتمام الدفع أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.'
         ].join('\n');
     await say(env, chat, paymentText, kb([[{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
