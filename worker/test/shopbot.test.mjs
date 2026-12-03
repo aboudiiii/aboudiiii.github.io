@@ -325,7 +325,7 @@ test('delivery failure keeps the order retryable and a retry delivers exactly on
   assert.match(order(env, 1).delivery_error, /r2_missing/);
   assert.equal(tg.of('sendDocument').length, 0);
   assert.equal(rows(env, 'SELECT * FROM shop_delivery_locks').length, 0);
-  assert.ok(tg.calls.some((c) => c.body?.chat_id === OWNER && /تعذّر/.test(c.body.text || '')), 'owner informed');
+  assert.ok(tg.calls.some((c) => c.body?.chat_id === '-1003943704540' && /تعذّر/.test(c.body.text || '')), 'admin channel informed');
   env.SHOP_FILES.put(A4, await pdf());
   await press(env, Number(OWNER), 's:approve:1');
   assert.equal(order(env, 1).status, 'approved');
