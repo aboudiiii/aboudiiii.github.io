@@ -139,7 +139,11 @@ if(tg)tg.addEventListener("click",function(e){
  fetch(API+"/api/shop/cart/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:c.sel,size:tg.getAttribute("data-cart-size")||"A4"})})
  .then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw new Error(j.error||"cart_failed");return j})})
  .then(function(j){location.href="https://t.me/SmartZaki_Bot?start=cart_"+encodeURIComponent(j.token)})
- .catch(function(){st.textContent=L()==="ar"?"لم نتمكن من نقل السلة. أعد المحاولة بعد قليل.":"Could not transfer the cart. Please try again."})
+ .catch(function(){
+  // Worker unreachable, not yet deployed or rate limited: never strand the customer; open the plain bot link instead.
+  st.textContent=L()==="ar"?"تعذّر نقل السلة تلقائياً، سنفتح البوت لتكمل الطلب من هناك.":"Could not transfer the cart automatically; opening the bot so you can continue there.";
+  location.href="https://t.me/SmartZaki_Bot?start=web"
+ })
  .finally(function(){tg.removeAttribute("aria-busy")});
 });
 // Keep the dual-currency display rate centrally controlled by D1, not duplicated in the page.
