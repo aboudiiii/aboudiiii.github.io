@@ -1,6 +1,6 @@
 # Staging architecture (isolated)
 
-Account decision: **staging runs in a separate Cloudflare account** (section 4). Purpose: test the new ShopBot and the protected reader end to end without any possible effect on production customers, data, files, secrets, the Telegram bot or the website. **Nothing described here exists in Cloudflare yet**: a read-only listing confirmed that the account has exactly one D1 database (the production one) and one R2 bucket (the production one), and no staging Worker. Every staging resource below must be created after explicit approval (see `STAGING_SETUP_GUIDE.md`).
+Account decision: **staging runs in a separate Cloudflare account** (section 4). Purpose: test the new ShopBot and protected reader without affecting production customers, data, files, secrets, Telegram bot or website. The initial design and provisioning notes below are historical; the current verified state is recorded in the status table immediately below. Production remains separate and unchanged.
 
 ## Verified staging status (2026-12-03, from command output)
 
