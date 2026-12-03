@@ -18,6 +18,9 @@ const TOML = readFileSync(join(W, 'wrangler.toml'), 'utf8').replace(/\r\n/g, '\n
 const WF = readFileSync(join(W, '../.github/workflows/staging.yml'), 'utf8').replace(/\r\n/g, '\n');
 const SEED = readFileSync(join(W, 'staging/seed.sql'), 'utf8');
 const prod = productionIdentity(parseToml(TOML));
+// current staging values are read from the TOML (provisioned resources must not be hard-coded here)
+const STG = parseToml(TOML).env.staging;
+const STG_ACC = STG.account_id, STG_DB_ID = STG.d1_databases[0].database_id, STG_BOT = STG.vars.SHOP_BOT_USERNAME, STG_URL = STG.vars.SHOP_READER_URL;
 const swap = (a, b) => { assert.ok(TOML.includes(a), 'marker present: ' + a); return TOML.replace(a, b); };
 const errorsOf = (toml) => checkStagingConfig(toml).errors;
 
@@ -39,12 +42,21 @@ test('production identity is unchanged by the staging work (names read from the 
 test('the real configuration passes the preflight; unprovisioned resources are reported as pending, not as errors', () => {
   const r = checkStagingConfig(TOML);
   assert.deepEqual(r.errors, []);
-  assert.ok(r.pending.some((p) => /D1 database is not created/.test(p)));
-  assert.ok(r.pending.some((p) => /bot username/.test(p)));
-  assert.ok(r.pending.some((p) => /staging Cloudflare account is not created/.test(p)));
-  assert.ok(r.pending.some((p) => /Worker URL is not known/.test(p)));
+  // fully provisioned: account, D1, bot username and Worker URL are real values; nothing is pending
+  assert.match(STG_ACC, /^[0-9a-f]{32}$/);
+  assert.match(STG_DB_ID, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.notEqual(STG_DB_ID, prod.dbId);
+  assert.ok(!r.pending.some((p) => /D1 database is not created/.test(p)));
+  assert.ok(!r.pending.some((p) => /bot username/.test(p)));
+  assert.ok(!r.pending.some((p) => /staging Cloudflare account is not created/.test(p)));
+  assert.ok(!r.pending.some((p) => /Worker URL is not known/.test(p)));
+  assert.deepEqual(r.pending, [], JSON.stringify(r.pending));
+  // the staging URL is a safe https origin: staging name, workers.dev, not the production Worker URL or subdomain
+  assert.match(STG_URL, /^https:\/\/hayali-reviews-staging\.[a-z0-9-]+\.workers\.dev$/);
+  assert.notEqual(STG_URL, prod.readerUrl);
+  assert.notEqual(new URL(STG_URL).hostname.split('.').slice(1).join('.'), new URL(prod.readerUrl).hostname.split('.').slice(1).join('.'), 'staging uses a different workers.dev subdomain than production');
   assert.equal(preflight({ tomlText: TOML, workflowText: WF }).ok, true);
-  assert.equal(preflight({ tomlText: TOML, workflowText: WF, requireProvisioned: true }).ok, false, 'deploy path refuses placeholders');
+  assert.equal(preflight({ tomlText: TOML, workflowText: WF, requireProvisioned: true }).ok, true, 'fully provisioned: the deploy path accepts the real configuration');
   assert.deepEqual([r.staging.worker, r.staging.dbName, r.staging.bucket], ['hayali-reviews-staging', 'hayali-staging', 'hayali-shop-files-staging']);
 });
 
@@ -52,13 +64,13 @@ test('preflight rejects every way staging could touch production', () => {
   const cases = [
     ['name = "hayali-reviews-staging"', 'name = "' + PROD_WORKER + '"', /Worker name equals/],
     ['database_name = "hayali-staging"', 'database_name = "' + PROD_DB_NAME + '"', /database name equals production/],
-    ['database_id = "REPLACE_WITH_STAGING_D1_ID"', 'database_id = "' + prod.dbId + '"', /PRODUCTION database id/],
+    [`database_id = "${STG_DB_ID}"`, 'database_id = "' + prod.dbId + '"', /PRODUCTION database id/],
     ['bucket_name = "hayali-shop-files-staging"', 'bucket_name = "' + PROD_BUCKET + '"', /bucket equals the production/],
-    ['SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "' + prod.readerUrl + '"', /reader URL/],
-    ['SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "https://hayali-reviews-staging.' + String(prod.readerUrl).replace(/^https:\/\/[^.]+\./, '') + '"', /PRODUCTION account workers\.dev subdomain/],
-    ['account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', 'account_id = "not-an-account"', /32-character account id/],
-    ['account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', '', /account_id is missing/],
-    ['SHOP_BOT_USERNAME = "REPLACE_WITH_STAGING_TEST_BOT_USERNAME"', 'SHOP_BOT_USERNAME = "' + prod.bot + '"', /production bot/],
+    [`SHOP_READER_URL = "${STG_URL}"`, 'SHOP_READER_URL = "' + prod.readerUrl + '"', /reader URL/],
+    [`SHOP_READER_URL = "${STG_URL}"`, 'SHOP_READER_URL = "https://hayali-reviews-staging.' + String(prod.readerUrl).replace(/^https:\/\/[^.]+\./, '') + '"', /PRODUCTION account workers\.dev subdomain/],
+    [`account_id = "${STG_ACC}"`, 'account_id = "not-an-account"', /32-character account id/],
+    [`account_id = "${STG_ACC}"`, '', /account_id is missing/],
+    [`SHOP_BOT_USERNAME = "${STG_BOT}"`, 'SHOP_BOT_USERNAME = "' + prod.bot + '"', /production bot/],
     ['ALLOWED_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080"', 'ALLOWED_ORIGINS = "https://aboudiiii.github.io"', /production website origin/],
     ['SITE_URL = "http://localhost:8080"', 'SITE_URL = "https://aboudiiii.github.io"', /production site/],
     ['crons = []', 'crons = ["0 5 * * *"]', /cron triggers/],
@@ -71,7 +83,7 @@ test('preflight rejects every way staging could touch production', () => {
     assert.ok(errs.some((e) => re.test(e)), `${b.slice(0, 50)} -> ${JSON.stringify(errs)}`);
   }
   // production id used while the name still looks like staging
-  const sneaky = errorsOf(swap('database_id = "REPLACE_WITH_STAGING_D1_ID"', 'database_id = "' + prod.dbId + '"'));
+  const sneaky = errorsOf(swap(`database_id = "${STG_DB_ID}"`, 'database_id = "' + prod.dbId + '"'));
   assert.ok(sneaky.length >= 1);
   // missing sections
   assert.ok(errorsOf(TOML.slice(0, TOML.indexOf('[env.staging]'))).some((e) => /\[env\.staging\] is missing/.test(e)));
@@ -249,12 +261,24 @@ test('production configuration is untouched by staging: top-level bindings, cron
   assert.ok(!existsSync(join(W, '.dev.vars')), 'no local secrets file in the repository');
 });
 
+test('placeholders are still detected: a placeholder Worker URL is pending and fails --require-provisioned', () => {
+  const withPlaceholder = swap(`SHOP_READER_URL = "${STG_URL}"`, 'SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"');
+  const r = checkStagingConfig(withPlaceholder);
+  assert.deepEqual(r.errors, [], 'a placeholder is pending, not an error');
+  assert.ok(r.pending.some((p) => /Worker URL is not known/.test(p)), JSON.stringify(r.pending));
+  assert.equal(preflight({ tomlText: withPlaceholder, workflowText: WF }).ok, true);
+  const strict = preflight({ tomlText: withPlaceholder, workflowText: WF, requireProvisioned: true });
+  assert.equal(strict.ok, false);
+  assert.ok(strict.errors.some((e) => /not provisioned: .*Worker URL is not known/.test(e)), JSON.stringify(strict.errors));
+});
+
 test('account pin: a provisioned staging configuration passes only with a 32-hex staging account id different from production', () => {
-  const ACC = 'a'.repeat(32), PROD_ACC = 'b'.repeat(32);
-  const provisioned = TOML.replace('account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"', `account_id = "${ACC}"`).replace('SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"', 'SHOP_READER_URL = "https://hayali-reviews-staging.example-staging-account.workers.dev"');
+  const ACC = STG_ACC, PROD_ACC = ACC.replace(/^./, (c) => (c === 'b' ? 'c' : 'b')); // a different 32-hex id
+  const provisioned = TOML; // already fully provisioned (account, D1, bot and URL come from the real configuration)
   const r = checkStagingConfig(provisioned);
   assert.deepEqual(r.errors, []);
-  assert.ok(!r.pending.some((p) => /account is not created|Worker URL is not known/.test(p)), 'account and URL are no longer pending');
+  assert.deepEqual(r.pending, [], 'account, D1, bot and URL are all provisioned');
+  assert.equal(preflight({ tomlText: TOML, workflowText: WF }).ok, true);
   const old = process.env.HAYALI_PRODUCTION_ACCOUNT_ID;
   try {
     process.env.HAYALI_PRODUCTION_ACCOUNT_ID = ACC; // the staging id equals the production id given by the operator

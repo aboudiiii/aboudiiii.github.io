@@ -8,7 +8,22 @@ const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) *
 async function tg(env, method, payload) {
   const r = await fetch(API(env, method), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload) });
   const j = await r.json().catch(()=>({}));
-  if (!r.ok || !j.ok) throw new Error('telegram_' + method + '_failed');
+  if (!r.ok || !j.ok) {
+  if (method === 'setWebhook') {
+    const description = String(j.description || '')
+      .replace(/https?:\/\/\S+/gi, '<url-redacted>')
+      .replace(/[A-Za-z0-9_-]{32,}/g, '<redacted>')
+      .slice(0, 160);
+
+    console.error('telegram_setWebhook_diagnostic', {
+      http_status: r.status,
+      error_code: j.error_code || null,
+      description
+    });
+  }
+
+  throw new Error('telegram_' + method + '_failed');
+}
   return j.result;
 }
 const kb = rows => ({ inline_keyboard: rows });

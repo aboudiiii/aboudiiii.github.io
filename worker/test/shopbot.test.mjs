@@ -229,6 +229,61 @@ test('receipt photo moves the order to review and reaches the owner with approve
   assert.equal(tg.of('sendPhoto').length, 1, 'a second photo does not re-notify or re-open a reviewed order');
 });
 
+
+
+test('receipt photo is copied to the receipts channel and owner; buttons stay owner-only', async () => {
+  const tg = installTelegram();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+
+  await buy(env, U);
+  await sendPhoto(env, U);
+
+  const photos = tg.of('sendPhoto');
+  assert.equal(photos.length, 2);
+
+  const channelCopy = photos.find((c) => c.body.chat_id === channel);
+  const ownerCopy = photos.find((c) => c.body.chat_id === OWNER);
+
+  assert.ok(channelCopy, 'receipt must reach the receipts channel');
+  assert.ok(ownerCopy, 'receipt must reach the owner');
+  assert.equal(channelCopy.body.photo, 'RECEIPT_' + U);
+  assert.equal(ownerCopy.body.photo, 'RECEIPT_' + U);
+
+  assert.equal(channelCopy.body.reply_markup, undefined, 'channel copy must not have buttons');
+  assert.deepEqual(
+    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
+    ['s:approve:1', 's:reject:1']
+  );
+});
+
+test('channel receipt failure does not block owner notification', async () => {
+  const channel = '-1003943704540';
+  const tg = installTelegram({
+    fail: (method, body) => method === 'sendPhoto' && body?.chat_id === channel
+  });
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
+
+  await buy(env, U);
+  const result = await sendPhoto(env, U);
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(
+    [order(env, 1).status, order(env, 1).receipt_file_id],
+    ['review', 'RECEIPT_' + U]
+  );
+
+  const ownerCopy = tg.of('sendPhoto').find((c) => c.body.chat_id === OWNER);
+  assert.ok(ownerCopy, 'owner must still receive the receipt');
+  assert.deepEqual(
+    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
+    ['s:approve:1', 's:reject:1']
+  );
+});
+
+
+
+
 test('receipt is not lost when notifying the owner fails; owner recovers it with /receipt; strangers cannot', async () => {
   let ownerDown = true;
   const tg = installTelegram({ fail: (m) => m === 'sendPhoto' && ownerDown });
