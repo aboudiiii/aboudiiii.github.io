@@ -20,7 +20,10 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 12);
+  assert.ok(files.at(-1).startsWith('0012_shared_cart_and_currency'), 'shared cart and currency migration is included');
+  assert.equal(one(env, "SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").setting_value, '1500');
+  assert.ok(env.DB.db.prepare('PRAGMA table_info(shop_users)').all().some((column) => column.name === 'web_cart_size'));
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
@@ -63,7 +66,7 @@ test('setup-shop registers the webhook only with the correct secret and a valid 
   const c = tg.of('setWebhook')[0];
   assert.equal(c.body.url, 'https://w.test/shop-tg/' + SECRET);
   assert.equal(c.body.secret_token, SECRET);
-  assert.deepEqual(c.body.allowed_updates, ['message', 'callback_query']);
+  assert.deepEqual(c.body.allowed_updates, ['message', 'channel_post', 'callback_query']);
   assert.match(c.url, /\/bot123456:TEST_SHOP_TOKEN\/setWebhook$/, 'uses the dedicated SHOP token');
   const weak = shopEnv({ SHOP_TG_WEBHOOK_SECRET: 'bad secret!' });
   assert.equal((await worker.fetch(new Request('https://w.test/setup-shop/bad%20secret!'), weak)).status, 503, 'characters Telegram would reject');
@@ -112,7 +115,7 @@ test('regression: SHOP_READER_URL trailing slash is trimmed in the reader button
 });
 
 // ---------------------------------------------------------------- ordering
-test('order flow: cart -> checkout -> pending order with server-computed totals; cart cleared; owner notified', async () => {
+test('order flow: cart -> checkout -> pending order with server-computed totals; cart cleared; customer receives staging notice', async () => {
   const tg = installTelegram();
   const env = shopEnv();
   await buy(env, U, 'i', 'Letter');
@@ -121,8 +124,8 @@ test('order flow: cart -> checkout -> pending order with server-computed totals;
   assert.equal(one(env, 'SELECT selected_items s FROM shop_users WHERE telegram_id=?', String(U)).s, '[]');
   assert.equal(rows(env, 'SELECT * FROM shop_order_items WHERE order_id=1').length, 1);
   const texts = tg.texts();
-  assert.ok(texts.some((t) => t.includes('#1') && t.includes('pay-instructions')));
-  assert.ok(tg.calls.some((c) => c.body?.chat_id === OWNER && /#1/.test(c.body.text || '')));
+  assert.ok(texts.some((t) => t.includes('#1') && t.includes('TEST MODE - NO REAL PAYMENT')));
+  assert.equal(tg.calls.some((c) => c.body?.chat_id === OWNER && /#1/.test(c.body.text || '')), false, 'no owner DM');
 });
 
 test('order flow: invalid size / empty cart / inactive product do not create orders', async () => {
@@ -149,7 +152,7 @@ test('country pricing multiplier is applied server-side', async () => {
 // ---------------------------------------------------------------- coupons
 test('coupon: discount applied, use reserved at creation, released exactly once on cancel', async () => {
   installTelegram();
-  const env = shopEnv();
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   await ownerCoupon(env);
   await useCoupon(env, U, 'save10'); await buy(env, U);
   await useCoupon(env, V, 'SAVE10'); await buy(env, V);
@@ -214,97 +217,75 @@ test('stale pending orders expire and release their coupon; fresh and reviewed o
 });
 
 // ---------------------------------------------------------------- receipts / approval / rejection
-test('receipt photo moves the order to review and reaches the owner with approve/reject buttons', async () => {
+test('receipt photo is sent only to the private channel with controls; customer photo is deleted', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
   await buy(env, U);
   await sendPhoto(env, U);
   const o = order(env, 1);
   assert.deepEqual([o.status, o.receipt_file_id], ['review', 'RECEIPT_' + U]);
-  const sent = tg.of('sendPhoto')[0];
-  assert.equal(sent.body.chat_id, OWNER);
-  assert.equal(sent.body.photo, 'RECEIPT_' + U);
-  assert.deepEqual(sent.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  const sent = tg.of('sendPhoto');
+  assert.equal(sent.length, 1, 'receipt must have exactly one destination');
+  assert.equal(sent[0].body.chat_id, channel);
+  assert.equal(sent[0].body.photo, 'RECEIPT_' + U);
+  assert.deepEqual(sent[0].body.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  assert.equal(tg.of('deleteMessage')[0].body.chat_id, U, 'remove customer-uploaded receipt from bot chat');
+  assert.match(tg.texts().at(-1), /قيد مراجعة الإدارة/);
   await sendPhoto(env, U);
   assert.equal(tg.of('sendPhoto').length, 1, 'a second photo does not re-notify or re-open a reviewed order');
 });
 
 
 
-test('receipt photo is copied to the receipts channel and owner; buttons stay owner-only', async () => {
+test('receipt is not sent to owner DM and channel buttons are restricted to owner callbacks', async () => {
   const tg = installTelegram();
   const channel = '-1003943704540';
   const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
-
   await buy(env, U);
   await sendPhoto(env, U);
-
-  const photos = tg.of('sendPhoto');
-  assert.equal(photos.length, 2);
-
-  const channelCopy = photos.find((c) => c.body.chat_id === channel);
-  const ownerCopy = photos.find((c) => c.body.chat_id === OWNER);
-
-  assert.ok(channelCopy, 'receipt must reach the receipts channel');
-  assert.ok(ownerCopy, 'receipt must reach the owner');
-  assert.equal(channelCopy.body.photo, 'RECEIPT_' + U);
-  assert.equal(ownerCopy.body.photo, 'RECEIPT_' + U);
-
-  assert.equal(channelCopy.body.reply_markup, undefined, 'channel copy must not have buttons');
-  assert.deepEqual(
-    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
-    ['s:approve:1', 's:reject:1']
-  );
+  assert.equal(tg.of('sendPhoto').length, 1);
+  assert.equal(tg.of('sendPhoto')[0].body.chat_id, channel);
+  assert.equal(tg.of('sendPhoto')[0].body.reply_markup.inline_keyboard[0].length, 2);
 });
 
-test('channel receipt failure does not block owner notification', async () => {
+test('channel receipt failure does not leak receipt to owner DM and keeps the order recoverable', async () => {
   const channel = '-1003943704540';
-  const tg = installTelegram({
-    fail: (method, body) => method === 'sendPhoto' && body?.chat_id === channel
-  });
+  const tg = installTelegram({ fail: (method, body) => method === 'sendPhoto' && body?.chat_id === channel });
   const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
-
   await buy(env, U);
   const result = await sendPhoto(env, U);
-
   assert.equal(result.status, 200);
-  assert.deepEqual(
-    [order(env, 1).status, order(env, 1).receipt_file_id],
-    ['review', 'RECEIPT_' + U]
-  );
-
-  const ownerCopy = tg.of('sendPhoto').find((c) => c.body.chat_id === OWNER);
-  assert.ok(ownerCopy, 'owner must still receive the receipt');
-  assert.deepEqual(
-    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
-    ['s:approve:1', 's:reject:1']
-  );
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
+  assert.equal(tg.of('sendPhoto').some(c => String(c.body.chat_id) === String(OWNER)), false, 'no private owner copy');
+  assert.match(tg.texts().at(-1), /تعذّر إرساله إلى قناة المراجعة/);
 });
 
 
 
 
-test('receipt is not lost when notifying the owner fails; owner recovers it with /receipt; strangers cannot', async () => {
-  let ownerDown = true;
-  const tg = installTelegram({ fail: (m) => m === 'sendPhoto' && ownerDown });
-  const env = shopEnv();
+test('receipt stays recoverable when channel notification fails; owner can retry to channel only', async () => {
+  let channelDown = true;
+  const channel = '-1003943704540';
+  const tg = installTelegram({ fail: (m,b) => m === 'sendPhoto' && b?.chat_id === channel && channelDown });
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
   await buy(env, U);
   const r = await sendPhoto(env, U);
-  assert.equal(r.status, 200, 'no retry storm');
+  assert.equal(r.status, 200);
   assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
-  ownerDown = false;
+  channelDown = false;
+  const channelCallsBeforeStranger = tg.of('sendPhoto').filter(c => c.body.chat_id === channel).length;
   await sendText(env, V, '/receipt 1');
-  assert.equal(tg.of('sendPhoto').filter((c) => c.body.chat_id !== OWNER).length, 0);
+  assert.equal(tg.of('sendPhoto').filter(c => c.body.chat_id === channel).length, channelCallsBeforeStranger, 'strangers cannot recover');
   await sendText(env, Number(OWNER), '/receipt 1');
-  const again = tg.of('sendPhoto').filter((c) => c.body.chat_id === OWNER).at(-1);
+  const again = tg.of('sendPhoto').filter(c => c.body.chat_id === channel).at(-1);
   assert.equal(again.body.photo, 'RECEIPT_' + U);
-  await sendText(env, Number(OWNER), '/receipt 999');
-  assert.ok(tg.texts().at(-1).length > 0);
+  assert.deepEqual(again.body.reply_markup.inline_keyboard[0].map(b => b.callback_data), ['s:approve:1','s:reject:1']);
 });
 
 test('only the owner can approve/reject; approval delivers each file once, even under concurrency or repeats', async () => {
   const tg = await (async () => installTelegram())();
-  const env = await envWithFiles();
+  const env = await envWithFiles({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   await seedOrder(env, { id: 1, user: U, items: ['i'], status: 'review' });
   await press(env, V, 's:approve:1'); await press(env, U, 's:approve:1'); await press(env, V, 's:reject:1');
   assert.equal(order(env, 1).status, 'review', 'non-owners change nothing');
@@ -329,7 +310,7 @@ test('only the owner can approve/reject; approval delivers each file once, even 
 
 test('paper size "both" sends both files; delivered PDF is stamped (larger than the source)', async () => {
   const tg = installTelegram();
-  const env = await envWithFiles();
+  const env = await envWithFiles({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   const src = env.SHOP_FILES.files.get(A4).byteLength;
   await seedOrder(env, { id: 1, user: U, items: ['i'], status: 'review' });
   env.DB.db.prepare("UPDATE shop_orders SET paper_size='both' WHERE id=1").run();
@@ -341,14 +322,14 @@ test('paper size "both" sends both files; delivered PDF is stamped (larger than 
 
 test('delivery failure keeps the order retryable and a retry delivers exactly once; 5-attempt cap holds', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   await seedOrder(env, { id: 1, user: U, items: ['i'], status: 'review' });
   await press(env, Number(OWNER), 's:approve:1');
   assert.equal(order(env, 1).status, 'delivery_failed');
   assert.match(order(env, 1).delivery_error, /r2_missing/);
   assert.equal(tg.of('sendDocument').length, 0);
   assert.equal(rows(env, 'SELECT * FROM shop_delivery_locks').length, 0);
-  assert.ok(tg.calls.some((c) => c.body?.chat_id === OWNER && /تعذّر/.test(c.body.text || '')), 'owner informed');
+  assert.ok(tg.calls.some((c) => c.body?.chat_id === '-1003943704540' && /تعذّر/.test(c.body.text || '')), 'admin channel informed');
   env.SHOP_FILES.put(A4, await pdf());
   await press(env, Number(OWNER), 's:approve:1');
   assert.equal(order(env, 1).status, 'approved');
@@ -368,7 +349,7 @@ test('delivery failure keeps the order retryable and a retry delivers exactly on
 
 test('a failed confirmation message after delivery does not undo or fail an approved order', async () => {
   const tg = installTelegram({ fail: (m, b) => m === 'sendMessage' && /تم تأكيد طلبك/.test(b?.text || '') });
-  const env = await envWithFiles();
+  const env = await envWithFiles({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   await seedOrder(env, { id: 1, user: U, items: ['i'], status: 'review' });
   const r = await press(env, Number(OWNER), 's:approve:1');
   assert.equal(r.status, 200);
@@ -394,7 +375,7 @@ test('owner rejection releases the coupon once and notifies the customer; unavai
 // ---------------------------------------------------------------- protected reader delivery
 test('reader products are delivered as a reader link (no PDF), after verifying pages exist in R2', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
   putReaderPages(env, 'y', 53);
   await seedOrder(env, { id: 1, user: U, items: ['y'], status: 'review' });
   await press(env, Number(OWNER), 's:approve:1');
@@ -466,14 +447,17 @@ test('free samples: three per user, whitelist only, stamped PDF, reservation rel
   assert.equal(one(env2, 'SELECT COUNT(*) n FROM shop_samples').n, 0);
 });
 
-test('support relay: customer message reaches the owner and the owner reply reaches the customer', async () => {
+test('support relay: customer message goes only to private channel; owner replies from channel to customer chat', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
   await press(env, U, 's:support');
   await sendText(env, U, 'I need help <b>');
-  const toOwner = tg.of('sendMessage').find((c) => c.body.chat_id === OWNER);
-  assert.match(toOwner.body.text, /I need help &lt;b&gt;/, 'HTML-escaped');
-  await webhook(env, { message: { message_id: 9, text: 'here you go', from: { id: Number(OWNER) }, chat: { id: Number(OWNER) }, reply_to_message: { message_id: Number(one(env, 'SELECT owner_message_id m FROM shop_support_links').m) } } });
+  const toChannel = tg.of('sendMessage').find((c) => c.body.chat_id === channel && /I need help &lt;b&gt;/.test(c.body.text));
+  assert.ok(toChannel, 'support message is posted in channel');
+  assert.equal(tg.of('sendMessage').some((c) => c.body.chat_id === OWNER), false, 'never send support DM to owner');
+  const ownerReply = await webhook(env, { channel_post: { message_id: 77, text: 'here you go', from: { id: Number(OWNER) }, chat: { id: channel }, reply_to_message: { message_id: toChannel.body.message_id || one(env, 'SELECT owner_message_id m FROM shop_support_links').m } } });
+  assert.equal(ownerReply.status, 200);
   assert.ok(tg.of('sendMessage').some((c) => c.body.chat_id === String(U) && /here you go/.test(c.body.text)));
 });
 

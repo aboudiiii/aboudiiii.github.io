@@ -117,10 +117,12 @@ test('migrateMain fails loudly if apply fails or the post-check shows anything u
 
 test('the repository migrations are sequential, correctly named and the shop ones come after the website ones', () => {
   const files = listMigrations(new URL('../migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 12);
+  assert.ok(files.at(-1).startsWith('0012_'), 'shared cart and currency migration is last');
   files.forEach((f, i) => assert.equal(Number(f.slice(0, 4)), i + 1, f));
   assert.ok(files[3].startsWith('0004_shopbot'));
-  assert.ok(files.at(-1).startsWith('0011_'));
+  assert.ok(files.at(-2).startsWith('0011_'));
+  assert.ok(files.at(-1).startsWith('0012_shared_cart_and_currency'));
 });
 
 test('sha256Of ignores CRLF vs LF so Windows and CI compute the same value; real migration hashes are stable', () => {

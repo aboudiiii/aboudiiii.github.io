@@ -152,11 +152,28 @@ async function createOrder(env, chat, uid, size) {
     }
   }
   if(oid===null) throw new Error('order_id_conflict');
-  const payment=env.SHOP_PAYMENT_INSTRUCTIONS||'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.';
-  // The order is committed: a failing notification must never turn it into an error (the customer sees it under "my orders").
+  // The customer sees only the order confirmation, the ZainCash destination, and a support option.
+  // Admin order details and receipt controls are handled in the private receipts channel.
   try {
-  await say(env,chat,`تم إنشاء طلبك رقم <b>#${oid}</b>\nالإجمالي: <b>${money(total)}</b>\n\n${esc(payment)}\n\nبعد التحويل أرسل صورة وصل الدفع هنا. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.`);
-  if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`طلب جديد #${oid} من العميل ${uid} — ${money(total)}`).catch(()=>{});
+    const paymentText = env.STAGING === 'true'
+      ? [
+          'تم تسجيل طلبك بنجاح للاختبار ✅',
+          `رقم الطلب: <b>#${oid}</b>`,
+          `المبلغ التجريبي: <b>${money(total)}</b>`,
+          '',
+          '<b>TEST MODE - NO REAL PAYMENT.</b>',
+          'هذا طلب اختبار على النسخة التجريبية. لا تحوّل أي أموال ولا ترسل دفعة حقيقية.'
+        ].join('\n')
+      : [
+          'تم تسجيل طلبك بنجاح ✅',
+          `رقم الطلب: <b>#${oid}</b>`,
+          `المبلغ المطلوب: <b>${money(total)}</b>`,
+          '',
+          esc(env.SHOP_PAYMENT_INSTRUCTIONS || 'يرجى التواصل مع الدعم لمعرفة طريقة الدفع المتاحة.'),
+          '',
+          'بعد إتمام الدفع أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.'
+        ].join('\n');
+    await say(env, chat, paymentText, kb([[{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }]]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
 }
 async function showSamples(env,chat,uid) {
@@ -260,31 +277,32 @@ async function receiveReceipt(env, m) {
   const saved=await env.DB.prepare("UPDATE shop_orders SET status='review',receipt_file_id=?,receipt_file_unique_id=?,receipt_caption=?,updated_at=? WHERE id=? AND telegram_id=? AND status='pending'")
     .bind(photo.file_id,photo.file_unique_id||null,String(m.caption||'').slice(0,500),Date.now(),o.id,uid).run();
   if(!saved.meta.changes) { await say(env,m.chat.id,'وصل إيصال آخر لهذا الطلب أو تغيّرت حالته. إذا تحتاج مساعدة تواصل مع الدعم.'); return true; }
-  await say(env,m.chat.id,'وصل الإيصال ✅ طلبك الآن قيد مراجعة الإدارة.').catch(()=>{});
-  // The order is already in 'review'. A failed owner notification must not fail the whole update (a retry
-  // would find no pending order and the receipt would be lost); the owner can recover it with /receipt <id>.
-  await notifyOwnerReceipt(env,o.id,photo.file_id,o.total_usd_cents,uid);
+  // Send the receipt to the private admin channel only. Never copy it to the owner's bot DM.
+  const notified=await notifyOwnerReceipt(env,o.id,photo.file_id,o.total_usd_cents,uid);
+  if(notified) {
+    // Remove the customer's uploaded photo from the bot chat; keep only the confirmation message.
+    await tg(env,'deleteMessage',{chat_id:m.chat.id,message_id:m.message_id}).catch((e) => {
+      console.error('shopbot_customer_receipt_delete_failed',String(e?.message||'').slice(0,120));
+    });
+    await say(env,m.chat.id,'وصل إيصالك بنجاح ✅ طلبك الآن قيد مراجعة الإدارة.').catch(()=>{});
+  } else {
+    await say(env,m.chat.id,'تم استلام الإيصال، لكن تعذّر إرساله إلى قناة المراجعة حالياً. احتفظ بهذه الرسالة وسنتابع الطلب.').catch(()=>{});
+  }
   return true;
 }
 async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
-  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
-
-  // Send a copy to the private receipts channel. Failure here must not block owner review.
-  if(env.SHOP_RECEIPTS_CHANNEL_ID) {
-    try {
-      await tg(env,'sendPhoto',{chat_id:env.SHOP_RECEIPTS_CHANNEL_ID,photo:fileId,caption});
-    } catch(e) {
-      console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
-    }
+  const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+  if(!channel) {
+    console.error('shopbot_receipts_channel_missing');
+    return false;
   }
-
-  // Keep approval controls in the owner's private chat only.
-  if(!env.SHOP_OWNER_ID) return false;
+  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
   try {
-    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    // The only receipt destination. Approval/rejection controls live on this channel post.
+    await tg(env,'sendPhoto',{chat_id:channel,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
     return true;
   } catch(e) {
-    console.error('shopbot_owner_receipt_failed',String(e?.message||'').slice(0,120));
+    console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
     return false;
   }
 }
@@ -369,7 +387,7 @@ async function deliver(env, orderId, adminId) {
   } catch(e) {
     await env.DB.prepare("UPDATE shop_delivery_attempts SET status='failed',error=? WHERE order_id=? AND status='started'").bind(String(e.message).slice(0,200),orderId).run();
     await env.DB.prepare("UPDATE shop_orders SET status='delivery_failed',delivery_error=?,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(String(e.message).slice(0,300),Date.now(),orderId).run();
-    if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}`).catch(()=>{});
+    if(env.SHOP_RECEIPTS_CHANNEL_ID) await say(env,env.SHOP_RECEIPTS_CHANNEL_ID,`⚠️ تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}\nيمكن إعادة المحاولة من رسالة الإيصال في هذه القناة.`).catch(()=>{});
     return 'فشل التسليم. سُجلت المحاولة ويمكن للإدارة إعادة المحاولة بعد التحقق.';
   } finally {
     await env.DB.prepare('DELETE FROM shop_delivery_locks WHERE order_id=? AND lock_token=?').bind(orderId,lockToken).run();
@@ -378,8 +396,9 @@ async function deliver(env, orderId, adminId) {
 async function callback(env, cb) {
   const data=String(cb.data||'').split(':'), action=data[1], uid=String(cb.from.id), chat=cb.message?.chat?.id;
   const admin=uid===String(env.SHOP_OWNER_ID||'');
+  const receiptsChannel=String(chat)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
   if(action==='approve'||action==='reject') {
-    if(!admin) return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'غير مصرّح'});
+    if(!admin || !receiptsChannel) return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'غير مصرّح أو أن الزر ليس من قناة الإيصالات'});
     const id=Number(data[2]);
     if(action==='approve') { const result=await deliver(env,id,uid); await tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:result.slice(0,180)}); }
     else {
@@ -463,7 +482,7 @@ export async function setupShopWebhook(env,url) {
   if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET) || !env.SHOP_TG_TOKEN) return new Response('ShopBot secrets are not configured',{status:503});
   if(!safeEqual(url.pathname,'/setup-shop/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
   const hook=`${url.origin}/shop-tg/${env.SHOP_TG_WEBHOOK_SECRET}`;
-  const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','callback_query']});
+  const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','channel_post','callback_query']});
   return new Response(result ? 'ShopBot webhook registered. You can close this page.' : 'Webhook setup failed',{status:200});
 }
 export async function shopWebhook(req,env,url) {
@@ -485,17 +504,14 @@ export async function shopWebhook(req,env,url) {
     if(update.message) {
       const m=update.message;
       if(m.from?.id) await user(env,m.from);
-      if(m.photo) await receiveReceipt(env,m);
+      if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
       else if(/^\/start/.test(m.text||'')) {
         const payload=(m.text||'').trim().split(/\s+/,2)[1]||'';
         const match=payload.match(/^ref_(\d{5,20})$/);
         if(match && match[1]!==String(m.from.id)) await env.DB.prepare('UPDATE shop_users SET referral_code=COALESCE(referral_code,?),updated_at=? WHERE telegram_id=? AND referral_code IS NULL').bind(match[1],Date.now(),String(m.from.id)).run();
         await home(env,m.chat.id);
       }
-      else if(m.reply_to_message && String(m.chat.id)===String(env.SHOP_OWNER_ID||'')) {
-        const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
-        if(link) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text||m.caption||''));
-      }
+      
       else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
         await say(env,m.chat.id,'تم الإلغاء.');
@@ -509,12 +525,25 @@ export async function shopWebhook(req,env,url) {
       else if(String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         const support=await env.DB.prepare("SELECT active_mode FROM shop_users WHERE telegram_id=?").bind(String(m.from.id)).first();
         if(support?.active_mode==='support') {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+'):\n'+esc(m.text||m.caption||'[مرفق]'));
-          await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
+          const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+          if(!channel) throw new Error('support_channel_missing');
+          let channelMessageId;
+          if(m.text) {
+            const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\n'+esc(m.text));
+            channelMessageId=sent.message_id;
+          } else {
+            const copied=await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
+            channelMessageId=copied.message_id;
+            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\nللرد على الزبون: اضغط رد على المرفق أو على هذا التعريف.');
+            await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(info.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
+          }
+          await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(channelMessageId),String(m.from.id),String(m.message_id),Date.now()).run();
           await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
           await say(env,m.chat.id,'وصلت رسالتك للدعم. سنرد عليك هنا.');
         } else if(m.text && !m.text.startsWith('/')) {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة من '+esc(m.from.first_name||'عميل')+':\n'+esc(m.text));
+          const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+          if(!channel) throw new Error('support_channel_missing');
+          const sent=await say(env,channel,'💬 رسالة من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\n'+esc(m.text));
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await say(env,m.chat.id,'وصلت رسالتك للإدارة.');
         }
@@ -543,6 +572,18 @@ export async function shopWebhook(req,env,url) {
               await say(env,m.chat.id,`تم إنشاء/تحديث الكوبون ${esc(code.toUpperCase())} بخصم ${percent}%.`);
             }
           } else await say(env,m.chat.id,'أمر غير معروف. أرسل /help.');
+        }
+      }
+    }
+    if(update.channel_post) {
+      const m=update.channel_post;
+      // Only replies to mapped support messages in the configured private channel are forwarded.
+      if(String(m.chat?.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && m.reply_to_message) {
+        const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
+        if(link) {
+          const hasMedia = Boolean(m.photo || m.document || m.video || m.audio || m.voice || m.video_note || m.animation || m.sticker);
+          if(hasMedia) await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
+          else if(m.text) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text));
         }
       }
     }

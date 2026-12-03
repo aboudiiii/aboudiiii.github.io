@@ -45,7 +45,7 @@ test('only worker-secrets writes secrets, from an allow-list that excludes bot t
   const t = wf['worker-secrets.yml'];
   assert.match(t, /environment: production-secrets/);
   const options = [...t.matchAll(/^\s+- ([A-Z_]+)\s*$/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(options, ['BREVO_API_KEY', 'MAIL_FROM', 'SHOP_OWNER_ID', 'SHOP_PAYMENT_INSTRUCTIONS']);
+  assert.deepEqual(options, ['BREVO_API_KEY', 'MAIL_FROM', 'SHOP_OWNER_ID', 'SHOP_PAYMENT_INSTRUCTIONS', 'SHOP_RECEIPTS_CHANNEL_ID']);
   for (const n of ['TG_TOKEN', 'SHOP_TG_TOKEN', 'TG_WEBHOOK_SECRET', 'SHOP_TG_WEBHOOK_SECRET', 'RATE_SALT', 'BOT_API_KEY']) assert.ok(!options.includes(n), n);
   assert.match(t, /\[ "\$CONFIRM" != "SET \$NAME" \]/);
 });
