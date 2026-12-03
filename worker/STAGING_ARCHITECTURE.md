@@ -38,7 +38,7 @@ Where the rest of this document says a resource is "to create" or "placeholder",
 | D1 | `hayali-staging` (binding `DB` inside `[[env.staging.d1_databases]]`) | own database id; empty; migrations 0001–0012 + synthetic seed |
 | R2 | `hayali-shop-files-staging` (binding `SHOP_FILES`) | own bucket; synthetic assets only |
 | Schedules | **none** (`[env.staging.triggers] crons = []`) | the channel post and owner report can never run from staging |
-| Vars | `STAGING="true"`, `ALLOWED_ORIGINS` = local origins only, `SITE_URL` local, `SHOP_READER_URL` = staging Worker URL (placeholder until the staging account exists), `SHOP_BOT_USERNAME` = test bot, `CHANNEL_URL=""` | wrangler does not inherit vars; all are declared explicitly |
+| Vars | `STAGING="true"`, `ALLOWED_ORIGINS` = local origins only, `SITE_URL` local, `SHOP_READER_URL` = verified staging Worker URL (`https://hayali-reviews-staging.iraqivip.workers.dev`), `SHOP_BOT_USERNAME` = test bot, `CHANNEL_URL=""` | wrangler does not inherit vars; all are declared explicitly |
 | Secrets (names) | `SHOP_TG_TOKEN` (**test bot**), `SHOP_TG_WEBHOOK_SECRET` (new), `SHOP_OWNER_ID` (test owner), `SHOP_PAYMENT_INSTRUCTIONS` ("TEST ONLY"), `RATE_SALT` (new), `BOT_API_KEY` (new) | set with `wrangler secret put … --env staging` |
 | **Never set in staging** | `TG_TOKEN, TG_CHANNEL, TG_OWNER_ID, TG_WEBHOOK_SECRET, BREVO_API_KEY, MAIL_FROM` | without them the channel post, owner reports, site bot and e-mail login cannot reach real people |
 | Telegram | a **new** test bot from BotFather and a separate owner account | production bot is never used |
