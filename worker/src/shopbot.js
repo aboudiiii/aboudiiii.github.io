@@ -387,7 +387,7 @@ async function deliver(env, orderId, adminId) {
   } catch(e) {
     await env.DB.prepare("UPDATE shop_delivery_attempts SET status='failed',error=? WHERE order_id=? AND status='started'").bind(String(e.message).slice(0,200),orderId).run();
     await env.DB.prepare("UPDATE shop_orders SET status='delivery_failed',delivery_error=?,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(String(e.message).slice(0,300),Date.now(),orderId).run();
-    if(env.SHOP_RECEIPTS_CHANNEL_ID) await say(env,env.SHOP_RECEIPTS_CHANNEL_ID,`⚠️ تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}\\nيمكن إعادة المحاولة من رسالة الإيصال في هذه القناة.`).catch(()=>{});
+    if(env.SHOP_RECEIPTS_CHANNEL_ID) await say(env,env.SHOP_RECEIPTS_CHANNEL_ID,`⚠️ تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}\nيمكن إعادة المحاولة من رسالة الإيصال في هذه القناة.`).catch(()=>{});
     return 'فشل التسليم. سُجلت المحاولة ويمكن للإدارة إعادة المحاولة بعد التحقق.';
   } finally {
     await env.DB.prepare('DELETE FROM shop_delivery_locks WHERE order_id=? AND lock_token=?').bind(orderId,lockToken).run();
@@ -534,7 +534,7 @@ export async function shopWebhook(req,env,url) {
           } else {
             const copied=await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
             channelMessageId=copied.message_id;
-            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\nللرد على الزبون: اضغط رد على المرفق أو على هذا التعريف.');
+            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\nللرد على الزبون: اضغط رد على المرفق أو على هذا التعريف.');
             await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(info.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           }
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(channelMessageId),String(m.from.id),String(m.message_id),Date.now()).run();
@@ -543,7 +543,7 @@ export async function shopWebhook(req,env,url) {
         } else if(m.text && !m.text.startsWith('/')) {
           const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
           if(!channel) throw new Error('support_channel_missing');
-          const sent=await say(env,channel,'💬 رسالة من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+esc(m.text));
+          const sent=await say(env,channel,'💬 رسالة من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\n'+esc(m.text));
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await say(env,m.chat.id,'وصلت رسالتك للإدارة.');
         }
@@ -583,7 +583,7 @@ export async function shopWebhook(req,env,url) {
         if(link) {
           const hasMedia = Boolean(m.photo || m.document || m.video || m.audio || m.voice || m.video_note || m.animation || m.sticker);
           if(hasMedia) await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
-          else if(m.text) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text));
+          else if(m.text) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text));
         }
       }
     }
