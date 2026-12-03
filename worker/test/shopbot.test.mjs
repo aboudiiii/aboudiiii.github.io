@@ -214,47 +214,36 @@ test('stale pending orders expire and release their coupon; fresh and reviewed o
 });
 
 // ---------------------------------------------------------------- receipts / approval / rejection
-test('receipt photo moves the order to review and reaches the owner with approve/reject buttons', async () => {
+test('receipt photo is sent only to the private channel with controls; customer photo is deleted', async () => {
   const tg = installTelegram();
-  const env = shopEnv();
+  const channel = '-1003943704540';
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
   await buy(env, U);
   await sendPhoto(env, U);
   const o = order(env, 1);
   assert.deepEqual([o.status, o.receipt_file_id], ['review', 'RECEIPT_' + U]);
-  const sent = tg.of('sendPhoto')[0];
-  assert.equal(sent.body.chat_id, OWNER);
-  assert.equal(sent.body.photo, 'RECEIPT_' + U);
-  assert.deepEqual(sent.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  const sent = tg.of('sendPhoto');
+  assert.equal(sent.length, 1, 'receipt must have exactly one destination');
+  assert.equal(sent[0].body.chat_id, channel);
+  assert.equal(sent[0].body.photo, 'RECEIPT_' + U);
+  assert.deepEqual(sent[0].body.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  assert.equal(tg.of('deleteMessage')[0].body.chat_id, U, 'remove customer-uploaded receipt from bot chat');
+  assert.match(tg.texts().at(-1), /قيد مراجعة الإدارة/);
   await sendPhoto(env, U);
   assert.equal(tg.of('sendPhoto').length, 1, 'a second photo does not re-notify or re-open a reviewed order');
 });
 
 
 
-test('receipt photo is copied to the receipts channel and owner; buttons stay owner-only', async () => {
+test('receipt is not sent to owner DM and channel buttons are restricted to owner callbacks', async () => {
   const tg = installTelegram();
   const channel = '-1003943704540';
   const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: channel });
-
   await buy(env, U);
   await sendPhoto(env, U);
-
-  const photos = tg.of('sendPhoto');
-  assert.equal(photos.length, 2);
-
-  const channelCopy = photos.find((c) => c.body.chat_id === channel);
-  const ownerCopy = photos.find((c) => c.body.chat_id === OWNER);
-
-  assert.ok(channelCopy, 'receipt must reach the receipts channel');
-  assert.ok(ownerCopy, 'receipt must reach the owner');
-  assert.equal(channelCopy.body.photo, 'RECEIPT_' + U);
-  assert.equal(ownerCopy.body.photo, 'RECEIPT_' + U);
-
-  assert.equal(channelCopy.body.reply_markup, undefined, 'channel copy must not have buttons');
-  assert.deepEqual(
-    ownerCopy.body.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
-    ['s:approve:1', 's:reject:1']
-  );
+  assert.equal(tg.of('sendPhoto').length, 1);
+  assert.equal(tg.of('sendPhoto')[0].body.chat_id, channel);
+  assert.equal(tg.of('sendPhoto')[0].body.reply_markup.inline_keyboard[0].length, 2);
 });
 
 test('channel receipt failure does not block owner notification', async () => {
