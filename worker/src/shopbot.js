@@ -534,7 +534,7 @@ export async function shopWebhook(req,env,url) {
           } else {
             const copied=await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
             channelMessageId=copied.message_id;
-            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\nللرد على الزبون: اضغط رد على هذا التعريف أو على المرفق.');
+            const info=await say(env,channel,'💬 مرفق دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\nللرد على الزبون: اضغط رد على المرفق أو على هذا التعريف.');
             await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(info.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           }
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(channelMessageId),String(m.from.id),String(m.message_id),Date.now()).run();
