@@ -464,7 +464,7 @@ export async function setupShopWebhook(env,url) {
   if(!validSecret(env.SHOP_TG_WEBHOOK_SECRET) || !env.SHOP_TG_TOKEN) return new Response('ShopBot secrets are not configured',{status:503});
   if(!safeEqual(url.pathname,'/setup-shop/'+env.SHOP_TG_WEBHOOK_SECRET)) return new Response('forbidden',{status:403});
   const hook=`${url.origin}/shop-tg/${env.SHOP_TG_WEBHOOK_SECRET}`;
-  const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','callback_query']});
+  const result=await tg(env,'setWebhook',{url:hook,secret_token:env.SHOP_TG_WEBHOOK_SECRET,allowed_updates:['message','channel_post','callback_query']});
   return new Response(result ? 'ShopBot webhook registered. You can close this page.' : 'Webhook setup failed',{status:200});
 }
 export async function shopWebhook(req,env,url) {
@@ -483,8 +483,8 @@ export async function shopWebhook(req,env,url) {
       if(blocked?.blocked) return new Response('ok');
       if(!(await allowMessage(env,String(sender.id)))) return new Response('ok');
     }
-    if(update.message) {
-      const m=update.message;
+    if(update.message || update.channel_post) {
+      const m=update.message || update.channel_post;
       if(m.from?.id) await user(env,m.from);
       if(m.photo) await receiveReceipt(env,m);
       else if(/^\/start/.test(m.text||'')) {
@@ -493,9 +493,9 @@ export async function shopWebhook(req,env,url) {
         if(match && match[1]!==String(m.from.id)) await env.DB.prepare('UPDATE shop_users SET referral_code=COALESCE(referral_code,?),updated_at=? WHERE telegram_id=? AND referral_code IS NULL').bind(match[1],Date.now(),String(m.from.id)).run();
         await home(env,m.chat.id);
       }
-      else if(m.reply_to_message && String(m.chat.id)===String(env.SHOP_OWNER_ID||'')) {
+      else if(m.reply_to_message && String(m.chat.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && String(m.from?.id||'')===String(env.SHOP_OWNER_ID||'')) {
         const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
-        if(link) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text||m.caption||''));
+        if(link) {\n          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text||m.caption||''));\n          else await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});\n        }
       }
       else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
@@ -510,12 +510,17 @@ export async function shopWebhook(req,env,url) {
       else if(String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
         const support=await env.DB.prepare("SELECT active_mode FROM shop_users WHERE telegram_id=?").bind(String(m.from.id)).first();
         if(support?.active_mode==='support') {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+'):\n'+esc(m.text||m.caption||'[مرفق]'));
+          const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+          if(!channel) throw new Error('support_channel_missing');
+          const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+(m.text?esc(m.text):'أرسل العميل مرفقاً؛ الرد على هذه الرسالة لإرسال ردك إليه.'));
+          if(!m.text) await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
           await say(env,m.chat.id,'وصلت رسالتك للدعم. سنرد عليك هنا.');
         } else if(m.text && !m.text.startsWith('/')) {
-          const sent=await say(env,env.SHOP_OWNER_ID,'رسالة من '+esc(m.from.first_name||'عميل')+':\n'+esc(m.text));
+          const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
+          if(!channel) throw new Error('support_channel_missing');
+          const sent=await say(env,channel,'💬 رسالة من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+esc(m.text));
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(sent.message_id),String(m.from.id),String(m.message_id),Date.now()).run();
           await say(env,m.chat.id,'وصلت رسالتك للإدارة.');
         }
