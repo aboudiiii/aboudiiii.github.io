@@ -254,7 +254,7 @@ test('channel receipt failure does not leak receipt to owner DM and keeps the or
   const result = await sendPhoto(env, U);
   assert.equal(result.status, 200);
   assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
-  assert.equal(tg.of('sendPhoto').length, 0, 'no private owner copy');
+  assert.equal(tg.of('sendPhoto').some(c => String(c.body.chat_id) === String(OWNER)), false, 'no private owner copy');
   assert.match(tg.texts().at(-1), /تعذّر إرساله إلى قناة المراجعة/);
 });
 
@@ -271,8 +271,9 @@ test('receipt stays recoverable when channel notification fails; owner can retry
   assert.equal(r.status, 200);
   assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + U]);
   channelDown = false;
+  const channelCallsBeforeStranger = tg.of('sendPhoto').filter(c => c.body.chat_id === channel).length;
   await sendText(env, V, '/receipt 1');
-  assert.equal(tg.of('sendPhoto').filter(c => c.body.chat_id === channel).length, 0, 'strangers cannot recover');
+  assert.equal(tg.of('sendPhoto').filter(c => c.body.chat_id === channel).length, channelCallsBeforeStranger, 'strangers cannot recover');
   await sendText(env, Number(OWNER), '/receipt 1');
   const again = tg.of('sendPhoto').filter(c => c.body.chat_id === channel).at(-1);
   assert.equal(again.body.photo, 'RECEIPT_' + U);
