@@ -168,7 +168,8 @@ function stepRun(text, stepName) {
   for (let k = j + 1; k < lines.length && (lines[k].trim() === '' || lines[k].match(/^\s*/)[0].length > indent); k++) body.push(lines[k].slice(indent + 2));
   return body.join('\n');
 }
-const bashOk = spawnSync('bash', ['--version']).status === 0;
+const bashOk = process.platform !== 'win32'
+  && spawnSync('bash', ['--version']).status === 0;
 
 test('production workflows: environment, gate first (before checkout), main only, expected value per environment', () => {
   const expectedValues = new Set();

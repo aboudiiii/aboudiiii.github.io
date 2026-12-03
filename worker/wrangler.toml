@@ -43,7 +43,7 @@ bucket_name = "hayali-shop-files"
 name = "hayali-reviews-staging"
 workers_dev = true
 # Pin staging to its OWN Cloudflare account (see STAGING_ARCHITECTURE.md, decision A). Replace after that account exists.
-account_id = "REPLACE_WITH_STAGING_ACCOUNT_ID"
+account_id = "b7d2a2532a5c7eaeaa307433f00c2641"
 
 [env.staging.vars]
 STAGING = "true"
@@ -51,8 +51,8 @@ ALLOWED_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080"
 SITE_URL = "http://localhost:8080"
 MAIL_FROM_NAME = "Hayali STAGING"
 CHANNEL_URL = ""
-SHOP_READER_URL = "REPLACE_WITH_STAGING_WORKER_URL"   # https://hayali-reviews-staging.<staging-account-subdomain>.workers.dev
-SHOP_BOT_USERNAME = "REPLACE_WITH_STAGING_TEST_BOT_USERNAME"
+SHOP_READER_URL = "https://hayali-reviews-staging.iraqivip.workers.dev"   # https://hayali-reviews-staging.<staging-account-subdomain>.workers.dev
+SHOP_BOT_USERNAME = "HayaliStagingBot"
 
 # No schedules in staging: the channel auto-post and the owner reports must never run from here.
 [env.staging.triggers]
@@ -61,7 +61,7 @@ crons = []
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "hayali-staging"
-database_id = "REPLACE_WITH_STAGING_D1_ID"
+database_id = "683595f6-3b69-4700-9cb6-e84ec1f44ec1"
 migrations_dir = "migrations"
 
 [[env.staging.r2_buckets]]

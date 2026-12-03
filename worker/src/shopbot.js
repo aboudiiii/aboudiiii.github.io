@@ -8,7 +8,22 @@ const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) *
 async function tg(env, method, payload) {
   const r = await fetch(API(env, method), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload) });
   const j = await r.json().catch(()=>({}));
-  if (!r.ok || !j.ok) throw new Error('telegram_' + method + '_failed');
+  if (!r.ok || !j.ok) {
+  if (method === 'setWebhook') {
+    const description = String(j.description || '')
+      .replace(/https?:\/\/\S+/gi, '<url-redacted>')
+      .replace(/[A-Za-z0-9_-]{32,}/g, '<redacted>')
+      .slice(0, 160);
+
+    console.error('telegram_setWebhook_diagnostic', {
+      http_status: r.status,
+      error_code: j.error_code || null,
+      description
+    });
+  }
+
+  throw new Error('telegram_' + method + '_failed');
+}
   return j.result;
 }
 const kb = rows => ({ inline_keyboard: rows });
@@ -252,9 +267,21 @@ async function receiveReceipt(env, m) {
   return true;
 }
 async function notifyOwnerReceipt(env,orderId,fileId,totalCents,uid) {
+  const caption=`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`;
+
+  // Send a copy to the private receipts channel. Failure here must not block owner review.
+  if(env.SHOP_RECEIPTS_CHANNEL_ID) {
+    try {
+      await tg(env,'sendPhoto',{chat_id:env.SHOP_RECEIPTS_CHANNEL_ID,photo:fileId,caption});
+    } catch(e) {
+      console.error('shopbot_receipts_channel_failed',String(e?.message||'').slice(0,120));
+    }
+  }
+
+  // Keep approval controls in the owner's private chat only.
   if(!env.SHOP_OWNER_ID) return false;
   try {
-    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption:`إيصال الطلب #${orderId} — ${money(totalCents)} — العميل ${uid}`,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
+    await tg(env,'sendPhoto',{chat_id:env.SHOP_OWNER_ID,photo:fileId,caption,reply_markup:kb([[{text:'✅ موافقة وتسليم',callback_data:'s:approve:'+orderId},{text:'❌ رفض',callback_data:'s:reject:'+orderId}]])});
     return true;
   } catch(e) {
     console.error('shopbot_owner_receipt_failed',String(e?.message||'').slice(0,120));
