@@ -581,8 +581,9 @@ export async function shopWebhook(req,env,url) {
       if(String(m.chat?.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && m.reply_to_message) {
         const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
         if(link) {
-          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text||m.caption||''));
-          else await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
+          const hasMedia = Boolean(m.photo || m.document || m.video || m.audio || m.voice || m.video_note || m.animation || m.sticker);
+          if(hasMedia) await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
+          else if(m.text) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text));
         }
       }
     }
