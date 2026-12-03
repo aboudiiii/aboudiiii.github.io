@@ -388,7 +388,7 @@ async function deliver(env, orderId, adminId) {
   } catch(e) {
     await env.DB.prepare("UPDATE shop_delivery_attempts SET status='failed',error=? WHERE order_id=? AND status='started'").bind(String(e.message).slice(0,200),orderId).run();
     await env.DB.prepare("UPDATE shop_orders SET status='delivery_failed',delivery_error=?,updated_at=? WHERE id=? AND status IN ('review','delivery_failed')").bind(String(e.message).slice(0,300),Date.now(),orderId).run();
-    if(env.SHOP_OWNER_ID) await say(env,env.SHOP_OWNER_ID,`تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}`).catch(()=>{});
+    if(env.SHOP_RECEIPTS_CHANNEL_ID) await say(env,env.SHOP_RECEIPTS_CHANNEL_ID,`⚠️ تعذّر إكمال تسليم الطلب #${orderId}: ${esc(e.message)}\\nيمكن إعادة المحاولة من رسالة الإيصال في هذه القناة.`).catch(()=>{});
     return 'فشل التسليم. سُجلت المحاولة ويمكن للإدارة إعادة المحاولة بعد التحقق.';
   } finally {
     await env.DB.prepare('DELETE FROM shop_delivery_locks WHERE order_id=? AND lock_token=?').bind(orderId,lockToken).run();
@@ -502,8 +502,8 @@ export async function shopWebhook(req,env,url) {
       if(blocked?.blocked) return new Response('ok');
       if(!(await allowMessage(env,String(sender.id)))) return new Response('ok');
     }
-    if(update.message || update.channel_post) {
-      const m=update.message || update.channel_post;
+    if(update.message) {
+      const m=update.message;
       if(m.from?.id) await user(env,m.from);
       if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
       else if(/^\/start/.test(m.text||'')) {
