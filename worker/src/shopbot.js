@@ -576,7 +576,6 @@ export async function shopWebhook(req,env,url) {
         }
       }
     }
-  }
     if(update.channel_post) {
       const m=update.channel_post;
       // Only replies to mapped support messages in the configured private channel are forwarded.
