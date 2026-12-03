@@ -76,7 +76,7 @@ Cloudflare لا يسمح بقراءة قيمة سر بعد حفظه، فنسخة
 | `BOT_API_KEY` | Cloudflare (ونسخة GitHub إن وُجدت) | `POST /api/orders` من البوت القديم | مستخدم، والبوت القديم يحمل نسخة منه |
 | `BREVO_API_KEY`، `MAIL_FROM` | غير مضبوطين على Cloudflare حالياً | `mail.js`: الدخول بالبريد والاشتراك | الدخول بالبريد معطّل حتى يُضبطا. ويقبلهما `worker-secrets.yml` من أسرار البيئة |
 | `SHOP_TG_TOKEN`، `SHOP_TG_WEBHOOK_SECRET` | Cloudflare (ونسخة GitHub إن وُجدت) | بوت المتجر والقارئ | تُضبط محلياً فقط. `SHOP_TG_TOKEN` الحالي يعود إلى البوت الحقيقي، فلا تغيّره قبل الانتقال النهائي |
-| `SHOP_OWNER_ID`، `SHOP_PAYMENT_INSTRUCTIONS` | غير مضبوطين على Cloudflare بعد | بوت المتجر | يقبلهما `worker-secrets.yml` أو `wrangler secret put` |
+| `SHOP_OWNER_ID`، `SHOP_PAYMENT_INSTRUCTIONS`، `SHOP_RECEIPTS_CHANNEL_ID` | أسرار Worker | بوت المتجر | قناة خاصة لمراجعة الإيصالات والدعم؛ اضبطها عبر `worker-secrets.yml` أو `wrangler secret put` |
 | `PRODUCTION_GATE` | **أسرار البيئات فقط** (قيمة مختلفة لكل بيئة، انظر «بوابة الإنتاج») | الخطوة الأولى في كل workflow إنتاجي | لا تنشئه على مستوى المستودع. قيمته ليست سراً حساساً، لكنه شهادة بأن البيئة أُعدّت عمداً |
 | `CLOUDFLARE_API_TOKEN`، `CLOUDFLARE_ACCOUNT_ID` | GitHub | `deploy-worker.yml` و`d1-migrate.yml` و`worker-secrets.yml` (يُفضّل كأسرار بيئات)، **و`clear-feedback.yml` (صار يعمل من بيئة `production-feedback`)** | مستخدمان. تُحفظ كأسرار لكل بيئة منتجة، ولا تحذف النسخة القديمة من المستودع قبل نقلها إلى البيئات الأربع |
 | `STAGING_CLOUDFLARE_API_TOKEN`، `STAGING_CLOUDFLARE_ACCOUNT_ID` | GitHub (بيئة `staging` فقط) | `staging.yml` فقط (بيئة الاختبار المعزولة). لا تحذفهما؛ ولا تضع فيهما بيانات الإنتاج (انظر STAGING_SETUP_GUIDE.md) |
@@ -140,14 +140,15 @@ async def report_paid_order(code, items, total_usd, email=None, telegram_id=None
 | `SHOP_TG_TOKEN` | سر | محلياً `wrangler secret put` فقط |
 | `SHOP_TG_WEBHOOK_SECRET` | سر (16 حرفاً فأكثر من `A-Za-z0-9_-`، وإلا يرفض الـWorker الطلب بـ503) | محلياً فقط |
 | `SHOP_OWNER_ID` | سر (معرّف Telegram الرقمي للمالك، ويجب أن يكون قد أرسل `/start` للبوت) | محلياً أو `worker-secrets.yml` |
-| `SHOP_PAYMENT_INSTRUCTIONS` | سر (قد يحوي بيانات حساب) | محلياً أو `worker-secrets.yml` |
+| `SHOP_PAYMENT_INSTRUCTIONS` | سر (قد يحوي بيانات حساب) | محلياً أو `worker-secrets.yml`؛ لا تُضمّن بيانات الدفع في الكود |
+| `SHOP_RECEIPTS_CHANNEL_ID` | سر/معرّف قناة خاصة (مثل `-100…`) | محلياً أو `worker-secrets.yml`؛ أضف البوت مشرفاً مع صلاحية نشر/حذف الرسائل وإدارة الرسائل حسب الحاجة |
 | `SHOP_READER_URL` | عام، في `[vars]` داخل `wrangler.toml` (أصل https للـWorker بلا مسار ولا `/` أخيرة) | `wrangler.toml` |
 | `SHOP_BOT_USERNAME` | عام، في `[vars]` داخل `wrangler.toml` | `wrangler.toml` |
 | `SHOP_FILES` | ربط R2 خاص بالـbucket `hayali-shop-files` (لا نطاق عام ولا `r2.dev`) | `wrangler.toml` |
 
 **أوامر المالك داخل بوت المتجر:** `/help` و`/pending` (الطلبات المعلّقة) و`/stats` و`/coupon CODE PERCENT MAX` و`/receipt ID` (يعيد إرسال إيصال طلب قيد المراجعة مع زرّي القبول والرفض).
 
-**دورة الطلب:** السلة ← إنشاء الطلب (`pending`، الخصم والمبلغ يُحسبان على الخادم، والكوبون يُحجز ذرياً) ← صورة الإيصال (`review`) ← موافقة المالك (التسليم ثم `approved`) أو رفضه (يُرجَع الكوبون مرة واحدة). الطلب المعلّق بلا إيصال يُلغى بعد 48 ساعة ويُرجَع كوبونه (الـcron اليومي 05:00 UTC).
+**دورة الطلب:** السلة ← إنشاء الطلب (`pending`، الخصم والمبلغ يُحسبان على الخادم، والكوبون يُحجز ذرياً) ← صورة الإيصال تُرسل حصراً إلى قناة الإيصالات الخاصة (`review`) ← موافقة المالك من أزرار القناة (التسليم ثم `approved`) أو رفضه (يُرجَع الكوبون مرة واحدة). لا تُرسل نسخة إيصال خاصة إلى محادثة المالك. رسائل الدعم وردود المالك النصية والوسائط تمر عبر القناة نفسها باستخدام الرد على رسالة العميل. الطلب المعلّق بلا إيصال يُلغى بعد 48 ساعة ويُرجَع كوبونه (الـcron اليومي 05:00 UTC).
 
 **الحماية:** webhook يغلق عند غياب السر أو ضعفه ويقارن المسار والرأس بزمن ثابت، وحد 30 تحديثاً في الدقيقة لكل مستخدم (المالك مستثنى)، والمستخدم `blocked` يُتجاهل، وتجاهل التحديثات المكررة، وفشل إشعار المالك لا يضيّع الإيصال.
 
