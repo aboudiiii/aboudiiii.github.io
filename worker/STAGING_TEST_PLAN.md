@@ -2,9 +2,20 @@
 
 Rules: use only the test bot, test accounts and `STG-*` coupons. No real payment is ever made (`SHOP_PAYMENT_INSTRUCTIONS` says "TEST ONLY"). Owner = the test owner account. Record the observed result in the last column; **an empty cell means not executed**.
 
-Legend for "Local automated evidence": the scenario is already exercised against a real SQLite database + fake R2/Telegram in `npm test` (184 tests, all passing at the time of writing). That proves the logic, **not** the live Telegram/Cloudflare behaviour — the staging run still has to confirm it.
+Legend for "Local automated evidence": the scenario is exercised against a real SQLite database + fake R2/Telegram in `npm test` (latest recorded run: 205 passed, 0 failed, 1 skipped). That proves the logic, **not** the live Telegram/Cloudflare behaviour — the staging run still has to confirm it.
 
 Seed accounts (fake ids ≥ 9000000000) exist only for deterministic coupon/block cases; your real test accounts are created on `/start`.
+
+## Mandatory live-test safety gates (complete before sending any receipt)
+
+- [ ] Confirm `SHOP_TG_TOKEN` belongs to the dedicated `@HayaliStagingBot` test bot (verify using `getMe`); never use `@SmartZaki_Bot`.
+- [ ] Confirm `SHOP_OWNER_ID` is the separate staging test-owner account, not a production owner account.
+- [ ] Confirm `SHOP_PAYMENT_INSTRUCTIONS` visibly says **TEST ONLY — DO NOT PAY**. Do not make a real payment.
+- [ ] Confirm `SHOP_RECEIPTS_CHANNEL_ID` points to a private, staging-only Telegram channel/group. It must not be the production receipts channel. Do not send receipt photos until this is confirmed.
+- [ ] Confirm `getWebhookInfo` for the staging bot points exactly to `https://hayali-reviews-staging.iraqivip.workers.dev/shop-tg/<staging-secret>`; do not inspect or change the production bot webhook.
+- [ ] The local website preview must point to the staging Worker and every shop/review bot link must point to `@HayaliStagingBot`. Never test through the public production site.
+
+If any gate is unknown, stop before checkout/receipt submission. Catalog browsing and non-mutating checks may continue only against the staging bot.
 
 ## A. Catalog
 | ID | Steps | Expected | Local automated evidence | Staging result |
@@ -95,6 +106,9 @@ Seed accounts (fake ids ≥ 9000000000) exist only for deterministic coupon/bloc
 | H8 | production Worker still returns 404 for `/reader` (old code) and production D1 `shop_orders` count unchanged (0) | unchanged | audit this session | NOT EXECUTED |
 | H9 | staging has no cron: dashboard shows no triggers; no channel post appears | none | dry-run printed no schedule | NOT EXECUTED |
 | H10 | local tests prove guards: bucket/db/worker/args refusals | pass | `test/staging.test.mjs` (15 tests) | executed locally: pass |
+| H11 | `SHOP_RECEIPTS_CHANNEL_ID` | private staging-only channel; not the real receipts channel | configured secret name only; target NOT VERIFIED | BLOCKED — confirm before any receipt photo |
+| H12 | `SHOP_PAYMENT_INSTRUCTIONS` | visibly says TEST ONLY — DO NOT PAY | secret value not inspected | NOT VERIFIED |
+| H13 | `SHOP_TG_TOKEN` + `SHOP_OWNER_ID` | dedicated test bot `@HayaliStagingBot` and separate test owner | names configured; bot identity/owner mapping not yet live-verified | NOT EXECUTED |
 
 ## Execution log template
 `date | tester | ID | observed result | pass/fail | notes` — keep it outside the repository if it contains account ids.
