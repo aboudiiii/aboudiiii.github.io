@@ -530,7 +530,7 @@ export async function shopWebhook(req,env,url) {
           if(!channel) throw new Error('support_channel_missing');
           let channelMessageId;
           if(m.text) {
-            const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\\n'+esc(m.text));
+            const sent=await say(env,channel,'💬 رسالة دعم من '+esc(m.from.first_name||'عميل')+' (@'+esc(m.from.username||'بدون')+') — ID: '+esc(m.from.id)+'\n'+esc(m.text));
             channelMessageId=sent.message_id;
           } else {
             const copied=await tg(env,'copyMessage',{chat_id:channel,from_chat_id:m.chat.id,message_id:m.message_id});
@@ -576,13 +576,14 @@ export async function shopWebhook(req,env,url) {
         }
       }
     }
+  }
     if(update.channel_post) {
       const m=update.channel_post;
       // Only replies to mapped support messages in the configured private channel are forwarded.
       if(String(m.chat?.id)===String(env.SHOP_RECEIPTS_CHANNEL_ID||'') && m.reply_to_message) {
         const link=await env.DB.prepare('SELECT telegram_id FROM shop_support_links WHERE owner_message_id=?').bind(String(m.reply_to_message.message_id)).first();
         if(link) {
-          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\\n'+esc(m.text||m.caption||''));
+          if(m.text || m.caption) await say(env,link.telegram_id,'💬 رد الدعم:\n'+esc(m.text||m.caption||''));
           else await tg(env,'copyMessage',{chat_id:link.telegram_id,from_chat_id:m.chat.id,message_id:m.message_id});
         }
       }
