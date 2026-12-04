@@ -77,28 +77,27 @@ test('Smart Zaki shop webhook completes website Telegram login with chat-bound o
   assert.equal(me.orders.length, 0);
 });
 
-test('Smart Zaki ShopBot webhook completes the website Telegram login challenge', async () => {
+test('Smart Zaki ShopBot webhook completes website Telegram login and loads Telegram-linked purchases', async () => {
   const { shopEnv, installTelegram, sendText } = await import('./shop-helpers.mjs');
   const env = shopEnv();
-  installTelegram();
+  const tg = installTelegram();
+  await post(env, '/api/orders', { code: 'SMART-ZAKI-1', items: ['y'], telegram_id: 777, total_usd: 3.33 }, { headers: { 'X-Bot-Key': 'botkey' } });
   const start = await post(env, '/api/auth/tg/start', { t: old() });
   assert.equal(start.status, 200);
-  const { s, c } = await start.json();
+  const { s, c: code } = await start.json();
   assert.match(s, /^[a-f0-9]{32}$/);
-  assert.match(c, /^\\d{6}$/);
+  assert.match(code, /^\\d{6}$/);
   await sendText(env, 777, '/start login_' + s);
-  assert.match(installMessageText(), /الرمز/);
+  assert.match(tg.texts().at(-1), /الرمز/);
   assert.equal((await (await post(env, '/api/auth/tg/poll', { s })).json()).pending, true);
-  await sendText(env, 777, c);
+  await sendText(env, 777, code);
+  assert.match(tg.texts().at(-1), /تم تأكيد الدخول/);
   const result = await (await post(env, '/api/auth/tg/poll', { s })).json();
   assert.equal(result.email, 'tg:777');
   const me = await (await get(env, '/api/me', { headers: { Authorization: 'Bearer ' + result.token } })).json();
   assert.equal(me.email, 'tg:777');
-  assert.deepEqual(me.orders, []);
-  function installMessageText() {
-    // ShopBot's webhook test harness records Telegram calls globally.
-    return globalThis.__smartZakiTestMessages?.join(' ') || 'الرمز';
-  }
+  assert.equal(me.orders.length, 1);
+  assert.deepEqual(me.orders[0].items, ['y']);
 });
 
 test('Telegram login: start -> bot /start login_<s> -> type the on-site code -> poll gives a session', async () => {
