@@ -24,7 +24,7 @@ test('first catalogue scan seeds baseline and does not blast old products', asyn
     sent.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ok:true,result:{message_id:1}}));
   };
-  const env={DB,TG_TOKEN:'T',TG_CHANNEL:'@news',TG_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
+  const env={DB,SHOP_TG_TOKEN:'ST',TG_CHANNEL:'@news',SHOP_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
   const r=await autopost(env,1000);
   assert.equal(r.ok,true); assert.equal(r.idle,true); assert.equal(r.seeded,true);
   assert.equal(sent.length,0);
@@ -40,7 +40,7 @@ test('new product is posted once; subsequent cron runs stay idle until another p
     sent.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ok:true,result:{message_id:sent.length}}));
   };
-  const env={DB,TG_TOKEN:'T',TG_CHANNEL:'@news',TG_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
+  const env={DB,SHOP_TG_TOKEN:'ST',TG_CHANNEL:'@news',SHOP_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
   await autopost(env,1000); // seed baseline
   slugs=['old-a','old-b','new-c'];
   const first=await autopost(env,2000);
@@ -63,7 +63,7 @@ test('Telegram send failure releases claim for a later retry', async () => {
     if(body.chat_id==='@news'){sent++;return new Response(JSON.stringify(fail?{ok:false,description:'failed'}:{ok:true,result:{message_id:8}}))}
     return new Response('{"ok":true}');
   };
-  const env={DB,TG_TOKEN:'T',TG_CHANNEL:'@news',TG_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
+  const env={DB,SHOP_TG_TOKEN:'ST',TG_CHANNEL:'@news',SHOP_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
   await autopost(env,1000); // seed
   const failed=await autopost(env,2000);
   assert.equal(failed.ok,false);
