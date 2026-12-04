@@ -654,7 +654,7 @@ export async function shopWebhook(req,env,url,ctx) {
     if(update.message) {
       const m=update.message;
       if(m.from?.id) await user(env,m.from);
-      const loginStart = /^\\/start(?:@\\w+)?\\s+login_([a-f0-9]{32})\\s*$/.exec(String(m.text||'').trim());
+      const loginStart = /^\/start(?:@\w+)?\s+login_([a-f0-9]{32})\s*$/.exec(String(m.text||'').trim());
       if (loginStart) {
         // Match the website account-login challenge handled by /api/auth/tg/poll.
         // The deep link only binds the Telegram chat; the user must still type the
@@ -666,7 +666,7 @@ export async function shopWebhook(req,env,url,ctx) {
           ? 'لتأكيد الدخول إلى الموقع أرسل هنا الرمز المكوّن من 6 أرقام الظاهر على الموقع. لا تشارك الرمز مع أي شخص.'
           : 'انتهت صلاحية رابط الدخول. ارجع للموقع واضغط زر الدخول من جديد.');
       }
-      else if (/^\\d{6}$/.test(String(m.text||'').trim()) && await env.DB.prepare("SELECT 1 AS pending FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at>? LIMIT 1").bind('p:' + String(m.chat.id) + ':%', Date.now()).first()) {
+      else if (/^\d{6}$/.test(String(m.text||'').trim()) && await env.DB.prepare("SELECT 1 AS pending FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at>? LIMIT 1").bind('p:' + String(m.chat.id) + ':%', Date.now()).first()) {
         const login = await env.DB.prepare("SELECT email,code_hash,attempts FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at>? ORDER BY sent_at DESC LIMIT 1")
           .bind('p:' + String(m.chat.id) + ':%', Date.now()).first();
         if (login) {
