@@ -590,7 +590,7 @@ async function callback(env, cb) {
   else if(action==='rate') { const id=Number(data[2]), rating=Number(data[3]); if(!Number.isInteger(rating)||rating<1||rating>5) return; const saved=await env.DB.prepare("UPDATE shop_orders SET rating=?,review_requested_at=COALESCE(review_requested_at,?),updated_at=? WHERE id=? AND telegram_id=? AND status='approved' AND rating IS NULL").bind(rating,Date.now(),Date.now(),id,uid).run(); await say(env,chat,saved.meta.changes?'شكراً لتقييمك! نقدر رأيك ❤️':'تم تسجيل تقييمك مسبقاً أو الطلب غير مؤهل.'); }
   else if(action==='samples') await showSamples(env,chat,uid);
   else if(action==='sample') await sendSample(env,chat,uid,data.slice(2).join(':'));
-  else if(action==='support') { await env.DB.prepare("UPDATE shop_users SET active_mode='support' WHERE telegram_id=?").bind(uid).run(); await say(env,chat,'أرسل رسالتك الآن. للإلغاء أرسل /cancel.'); }
+  else if(action==='support') { await env.DB.prepare("UPDATE shop_users SET active_mode='support' WHERE telegram_id=?").bind(uid).run(); await say(env,chat,'أرسل رسالتك الآن. للإلغاء أرسل /cancel.\nملاحظة: الصور في وضع الدعم تذهب للدعم وليست إيصال دفع. لإرسال إيصال طلبك أرسل /cancel أولاً ثم أرسل صورة الإيصال.'); }
   else if(action==='referral') { const bot=String(env.SHOP_BOT_USERNAME||'').replace(/^@/,''); if(!bot) return say(env,chat,'رابط الدعوة غير مهيأ حالياً.'); await say(env,chat,'شارك رابطك مع أصدقائك وساهم في نشر مكتبة الحيالي: https://t.me/'+bot+'?start=ref_'+uid); }
   await tg(env,'answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
 }
@@ -643,6 +643,10 @@ export async function shopWebhook(req,env,url,ctx) {
       const m=update.message;
       if(m.from?.id) await user(env,m.from);
       if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
+      else if(m.photo && String(m.chat.id)===String(env.SHOP_OWNER_ID||'')) {
+        // Owner account is still in support mode: say so instead of ignoring the photo silently. Nothing is forwarded or stored.
+        await say(env,m.chat.id,'أنت في وضع الدعم، لذلك لم تُعالَج الصورة ولم تُرسل لأي جهة ولم تُربط بأي طلب.\nأرسل /cancel للخروج من وضع الدعم ثم أعد إرسال الصورة.');
+      }
       else if(/^\/start/.test(m.text||'')) {
         const payload=(m.text||'').trim().split(/\s+/,2)[1]||'';
         const match=payload.match(/^ref_(\d{5,20})$/);
@@ -669,7 +673,7 @@ export async function shopWebhook(req,env,url,ctx) {
         } else await home(env,m.chat.id);
       }
       
-      else if(m.text==='/cancel' && String(m.chat.id)!==String(env.SHOP_OWNER_ID||'')) {
+      else if(m.text==='/cancel') {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
         await say(env,m.chat.id,'تم الإلغاء.');
       }
@@ -696,7 +700,7 @@ export async function shopWebhook(req,env,url,ctx) {
           }
           await env.DB.prepare('INSERT OR REPLACE INTO shop_support_links(owner_message_id,telegram_id,customer_message_id,created_at) VALUES(?,?,?,?)').bind(String(channelMessageId),String(m.from.id),String(m.message_id),Date.now()).run();
           await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
-          await say(env,m.chat.id,'وصلت رسالتك للدعم. سنرد عليك هنا.');
+          await say(env,m.chat.id,m.text?'وصلت رسالتك للدعم. سنرد عليك هنا.':'وصل مرفقك للدعم. سنرد عليك هنا.\nتنبيه: هذه الصورة لم تُعدّ إيصال دفع ولم تُربط بطلبك. لإرسال إيصال طلبك أرسل صورة الإيصال الآن (انتهى وضع الدعم).');
         } else if(m.text && !m.text.startsWith('/')) {
           const channel=String(env.SHOP_RECEIPTS_CHANNEL_ID||'');
           if(!channel) throw new Error('support_channel_missing');

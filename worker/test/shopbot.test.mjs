@@ -1500,3 +1500,132 @@ test('waitUntil: the receipt path, /receipt and /retry_notice keep working throu
   await ctx2.settled();
   assert.deepEqual([notice(env).status, notice(env).attempts], ['sent', 1], '/retry_notice re-queued and the background sweep delivered it');
 });
+
+// ---------------------------------------------------------------- support mode, owner /cancel and receipt ownership
+const OWN = Number(OWNER);
+const setMode = (env, id, mode) => env.DB.db.prepare('UPDATE shop_users SET active_mode=? WHERE telegram_id=?').run(mode, String(id));
+const modeOf = (env, id) => one(env, 'SELECT active_mode m FROM shop_users WHERE telegram_id=?', String(id))?.m;
+const snapshot = (env) => JSON.stringify({ o: rows(env, 'SELECT id,telegram_id,status,receipt_file_id,updated_at FROM shop_orders ORDER BY id'), n: rows(env, 'SELECT order_id,status,attempts,telegram_message_id FROM shop_order_notifications ORDER BY order_id') });
+const ownerTexts = (tg) => tg.of('sendMessage').filter((c) => String(c.body.chat_id) === OWNER).map((c) => c.body.text);
+
+test('support: the owner can leave support mode with /cancel and nothing else changes', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await seedUser(env, OWN); await seedUser(env, U); setMode(env, OWN, 'support'); setMode(env, U, 'support');
+  await buy(env, V); const before = snapshot(env);
+  await sendText(env, OWN, '/cancel');
+  assert.equal(modeOf(env, OWN), '');
+  assert.equal(modeOf(env, U), 'support', 'other users are not touched');
+  assert.match(ownerTexts(tg).at(-1), /تم الإلغاء/);
+  assert.equal(snapshot(env), before, 'orders and the outbox are untouched');
+  await sendText(env, OWN, '/cancel'); // idempotent
+  assert.equal(modeOf(env, OWN), '');
+});
+
+test('support: a customer /cancel still works and an owner /help still works (owner commands are unchanged)', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await seedUser(env, U); setMode(env, U, 'support');
+  await sendText(env, U, '/cancel');
+  assert.equal(modeOf(env, U), '');
+  await sendText(env, OWN, '/help');
+  assert.match(ownerTexts(tg).at(-1), /retry_notice/);
+});
+
+test('support: an owner photo while in support mode is answered, never silently ignored, and nothing is forwarded, stored or linked to an order', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, OWN); // the owner account has its own pending order
+  const before = snapshot(env); const callsBefore = tg.calls.length;
+  setMode(env, OWN, 'support');
+  const r = await sendPhoto(env, OWN);
+  assert.equal(r.status, 200);
+  const reply = ownerTexts(tg).at(-1);
+  assert.match(reply, /وضع الدعم/); assert.match(reply, /\/cancel/);
+  assert.equal(tg.calls.slice(callsBefore).filter((c) => ['sendPhoto', 'copyMessage', 'deleteMessage'].includes(c.method)).length, 0, 'no forward, no receipt, no deletion');
+  assert.equal(snapshot(env), before);
+  assert.equal(modeOf(env, OWN), 'support', 'the photo does not change the mode; /cancel does');
+  await sendText(env, OWN, '/cancel');
+  await sendPhoto(env, OWN);
+  assert.equal(order(env, 1).status, 'review', 'after /cancel the owner photo is a normal receipt for the owner own order');
+});
+
+test('support: an owner photo outside support mode is still a normal receipt for the owner own pending order', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, OWN);
+  await sendPhoto(env, OWN);
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['review', 'RECEIPT_' + OWN]);
+  assert.equal(tg.of('sendPhoto').length, 1);
+});
+
+test('support: a customer photo in support mode goes to support (not a receipt), the customer is told clearly, and a second photo then works as the receipt', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, U);
+  const noticeBefore = notice(env).telegram_message_id;
+  setMode(env, U, 'support');
+  await sendPhoto(env, U);
+  assert.equal(tg.of('copyMessage').length, 1, 'forwarded to the support channel as before');
+  assert.equal(String(tg.of('copyMessage')[0].body.chat_id), CH);
+  assert.equal(tg.of('sendPhoto').length, 0, 'no receipt post with approve/reject buttons');
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id], ['pending', null], 'the order is not turned into a receipt');
+  assert.equal(modeOf(env, U), '', 'support ends after the message, as before');
+  const msg = tg.of('sendMessage').filter((c) => String(c.body.chat_id) === String(U)).at(-1).body.text;
+  assert.match(msg, /لم تُعدّ إيصال دفع/); assert.match(msg, /أرسل صورة الإيصال/);
+  assert.equal(notice(env).telegram_message_id, noticeBefore, 'outbox untouched');
+  await sendPhoto(env, U);
+  assert.equal(order(env, 1).status, 'review');
+  assert.equal(tg.of('sendPhoto').length, 1);
+});
+
+test('support: the support prompt tells customers that photos in support mode are not receipts and how to send the receipt', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await press(env, U, 's:support');
+  assert.equal(modeOf(env, U), 'support');
+  const text = tg.texts().at(-1);
+  assert.match(text, /\/cancel/); assert.match(text, /ليست إيصال دفع/);
+});
+
+test('receipt ownership: a user without a pending order cannot attach a receipt to someone else\'s order', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, U); await seedUser(env, V);
+  const before = snapshot(env); const photos = tg.of('sendPhoto').length;
+  await sendPhoto(env, V);
+  assert.equal(snapshot(env), before, 'order 1 (owned by U) is untouched');
+  assert.equal(tg.of('sendPhoto').length, photos, 'nothing was posted to the channel');
+  assert.match(tg.texts().at(-1), /لا يوجد طلب بانتظار إيصال الدفع/);
+  assert.equal(one(env, 'SELECT receipt_file_id r FROM shop_orders WHERE id=1').r, null);
+});
+
+test('receipt ownership: with two users each having a pending order, every photo binds only to the sender\'s own order', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await buy(env, U); await buy(env, V); // order 1 = U, order 2 = V (newest overall)
+  await sendPhoto(env, U);
+  assert.deepEqual([order(env, 1).status, order(env, 1).receipt_file_id, order(env, 2).status, order(env, 2).receipt_file_id], ['review', 'RECEIPT_' + U, 'pending', null], 'U photo must not take the newest order of V');
+  const sent = tg.of('sendPhoto').at(-1).body;
+  assert.match(sent.caption, /#1/); assert.deepEqual(sent.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['s:approve:1', 's:reject:1']);
+  await sendPhoto(env, V);
+  assert.deepEqual([order(env, 2).status, order(env, 2).receipt_file_id], ['review', 'RECEIPT_' + V]);
+  assert.equal(order(env, 1).receipt_file_id, 'RECEIPT_' + U, 'U receipt unchanged by V photo');
+});
+
+test('receipt ownership: only a pending order of the sender is eligible (review, approved, rejected and cancelled orders are never re-bound)', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await seedOrder(env, { id: 10, user: U, status: 'approved' });
+  await seedOrder(env, { id: 11, user: U, status: 'rejected' });
+  await seedOrder(env, { id: 12, user: U, status: 'cancelled' });
+  await seedOrder(env, { id: 13, user: U, status: 'review' });
+  await seedOrder(env, { id: 14, user: V, status: 'pending' }); // another user's pending order
+  const before = snapshot(env);
+  await sendPhoto(env, U);
+  assert.equal(snapshot(env), before, 'nothing was changed for U, and V order 14 was not taken');
+  assert.match(tg.texts().at(-1), /لا يوجد طلب بانتظار إيصال الدفع/);
+});
+
+test('receipt ownership and old orders: support and receipt flows leave pre-existing orders and the outbox exactly as they were', async () => {
+  const tg = installTelegram(); const env = shopEnv();
+  await seedOrder(env, { id: 20, user: V, status: 'pending' }); // old order without an outbox row
+  await buy(env, U); // new order with a notice
+  const before = snapshot(env);
+  setMode(env, OWN, 'support'); await seedUser(env, OWN); setMode(env, OWN, 'support');
+  await sendPhoto(env, OWN); await sendText(env, OWN, '/cancel');
+  await seedUser(env, 5099); setMode(env, 5099, 'support'); await sendPhoto(env, 5099);
+  assert.equal(snapshot(env), before);
+  assert.equal(rows(env, 'SELECT * FROM shop_order_notifications WHERE order_id=20').length, 0, 'no back-filled notice for the old order');
+});
