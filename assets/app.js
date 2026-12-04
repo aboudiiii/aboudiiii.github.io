@@ -104,12 +104,12 @@ function calc(){
  total=Math.round(total*100)/100; return {sel:sel,total:total,saved:Math.round((sum-total)*100)/100,deal:deal};
 }
 function text(c){
- var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nryjvx".indexOf(k)>-1}), szAr=onlyN?"":"\\nالحجم: "+sizeVal(), szEn=onlyN?"":"\\nSize: "+sizeVal();
- var lines=c.sel.map(function(k){var label=P[k][l];return "- "+label+" ("+P[k].p+" USD)"+("nr".indexOf(k)>-1?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\\n");
+ var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nryjvx".indexOf(k)>-1}), szAr=onlyN?"":"\nالحجم: "+sizeVal(), szEn=onlyN?"":"\nSize: "+sizeVal();
+ var lines=c.sel.map(function(k){var label=P[k][l];return "- "+label+" ("+P[k].p+" USD)"+"nryjvx".indexOf(k)>-1?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\n");
  if(!c.sel.length) lines=l==="ar"?"(اختر منتجاً من القائمة)":"(pick a product from the list)";
  return l==="ar"
-  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\\n"+lines+szAr+"\\nالمجموع: "+c.total+" USD\\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
-  :"Hello, I'd like to buy these digital products:\\n"+lines+szEn+"\\nTotal: "+c.total+" USD\\nNovels are read directly in the Telegram reader; other products are delivered digitally as described.";
+  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\n"+lines+szAr+"\nالمجموع: "+c.total+" USD\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
+  :"Hello, I'd like to buy these digital products:\n"+lines+szEn+"\nTotal: "+c.total+" USD\nNovels are read directly in the Telegram reader; other products are delivered digitally as described.";
 }
 function refresh(){
  saveCart();
