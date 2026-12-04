@@ -15,21 +15,21 @@ const CATS = [
   [/cv-/, '📄', '#سيرة_ذاتية #قوالب_Word'],
 ];
 const BASE_TAGS = '#مكتبة_الحيالي_الرقمية';
-const site = (env) => (env.SITE_URL || 'https://aboudiiii.github.io').replace(/\\/$/, '');
+const site = (env) => (env.SITE_URL || 'https://aboudiiii.github.io').replace(/\/$/, '');
 
 export function bookSlugs(sitemapXml) {
-  const slugs = [...String(sitemapXml).matchAll(/<loc>[^<]*\\/books\\/([a-z0-9-]+)\\.html<\\/loc>/g)].map((m) => m[1]);
+  const slugs = [...String(sitemapXml).matchAll(/<loc>[^<]*\/books\/([a-z0-9-]+)\.html<\/loc>/g)].map((m) => m[1]);
   return [...new Set(slugs)].sort();
 }
 
 export function parseProduct(slug, html, env = {}) {
   let data = null;
-  for (const m of String(html).matchAll(/<script type="application\\/ld\\+json">([\\s\\S]*?)<\\/script>/g)) {
+  for (const m of String(html).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
     try { const o = JSON.parse(m[1]); if (o && o['@type'] === 'Product') { data = o; break; } } catch { /* next block */ }
   }
   if (!data) return null;
-  const key = (/index\\.html\\?add=([a-z0-9]+)/.exec(html) || [])[1] || '';
-  const desc = String(data.description || '').split(/(?<=[.!؟])\\s+/).map((s) => s.trim())
+  const key = (/index\.html\?add=([a-z0-9]+)/.exec(html) || [])[1] || '';
+  const desc = String(data.description || '').split(/(?<=[.!؟])\s+/).map((s) => s.trim())
     .filter((s) => s && !s.includes('طباعة')).join(' ');
   return { slug, name: data.name || slug, desc, image: data.image || '', url: data.url || `${site(env)}/books/${slug}.html`, key };
 }
@@ -41,7 +41,7 @@ export function buildCaption(p) {
   const parts = [`${emoji} <b>${esc(p.name)}</b>`];
   if (desc) parts.push(esc(desc));
   parts.push('✅ ملف رقمي يصلك مباشرة على تيليجرام بعد الطلب', `${BASE_TAGS} ${tags}`);
-  return parts.join('\\n\\n');
+  return parts.join('\n\n');
 }
 
 export const orderUrl = (p) => (p.key ? `${BOT_URL}?start=o_${p.key}_${SIZE}` : BOT_URL);
