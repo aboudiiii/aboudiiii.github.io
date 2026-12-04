@@ -1,15 +1,12 @@
-// Scheduled posting of one library product to the Telegram news channel (cover + caption + buttons).
-// Port of scripts/post_to_telegram.py so it runs on Cloudflare cron (GitHub's schedule was unreliable).
-// Products come from the live site (sitemap.xml -> books/*.html Product JSON-LD); the product is chosen by a
-// fixed rotation (no state): POSTS_PER_DAY slots per day walk through every product before repeating.
+// Scheduled product announcements with persistent D1 deduplication.
+// First run seeds the current catalogue as baseline; only products added afterwards are posted.
 import { esc } from './util.js';
 import { tg } from './tgapi.js';
 
 const BOT_URL = 'https://t.me/SmartZaki_Bot';
-const POSTS_PER_DAY = 3;          // keep in sync with the crons in wrangler.toml
-const SIZE = 'A4';                // same default as the site (assets/app.js sizeVal)
-const SLOT_UTC_HOURS = [8, 14];   // runs before 08:00 UTC are slot 0, before 14:00 slot 1, later slot 2
-const CATS = [                    // [slug regex, emoji, hashtags]
+const SIZE = 'A4';
+const LEASE_MS = 2 * 60 * 1000;
+const CATS = [
   [/coloring/, '🎨', '#كتب_تلوين #تلوين_للكبار'],
   [/novel/, '📖', '#روايات #رواية_عربية'],
   [/learn-|programming/, '💻', '#تعلم_البرمجة #برمجة'],
@@ -18,25 +15,21 @@ const CATS = [                    // [slug regex, emoji, hashtags]
   [/cv-/, '📄', '#سيرة_ذاتية #قوالب_Word'],
 ];
 const BASE_TAGS = '#مكتبة_الحيالي_الرقمية';
-const site = (env) => (env.SITE_URL || 'https://aboudiiii.github.io').replace(/\/$/, '');
-
-export const slotFor = (ms) => SLOT_UTC_HOURS.filter((h) => new Date(ms).getUTCHours() >= h).length;
-export const pickIndex = (ms, n) => (Math.floor(ms / 86400000) * POSTS_PER_DAY + slotFor(ms)) % n;
+const site = (env) => (env.SITE_URL || 'https://aboudiiii.github.io').replace(/\\/$/, '');
 
 export function bookSlugs(sitemapXml) {
-  const slugs = [...String(sitemapXml).matchAll(/<loc>[^<]*\/books\/([a-z0-9-]+)\.html<\/loc>/g)].map((m) => m[1]);
+  const slugs = [...String(sitemapXml).matchAll(/<loc>[^<]*\\/books\\/([a-z0-9-]+)\\.html<\\/loc>/g)].map((m) => m[1]);
   return [...new Set(slugs)].sort();
 }
 
 export function parseProduct(slug, html, env = {}) {
   let data = null;
-  for (const m of String(html).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+  for (const m of String(html).matchAll(/<script type="application\\/ld\\+json">([\\s\\S]*?)<\\/script>/g)) {
     try { const o = JSON.parse(m[1]); if (o && o['@type'] === 'Product') { data = o; break; } } catch { /* next block */ }
   }
   if (!data) return null;
-  const key = (/index\.html\?add=([a-z0-9]+)/.exec(html) || [])[1] || '';
-  // The library sells digital files only: drop any sentence that talks about printing.
-  const desc = String(data.description || '').split(/(?<=[.!؟])\s+/).map((s) => s.trim())
+  const key = (/index\\.html\\?add=([a-z0-9]+)/.exec(html) || [])[1] || '';
+  const desc = String(data.description || '').split(/(?<=[.!؟])\\s+/).map((s) => s.trim())
     .filter((s) => s && !s.includes('طباعة')).join(' ');
   return { slug, name: data.name || slug, desc, image: data.image || '', url: data.url || `${site(env)}/books/${slug}.html`, key };
 }
@@ -48,7 +41,7 @@ export function buildCaption(p) {
   const parts = [`${emoji} <b>${esc(p.name)}</b>`];
   if (desc) parts.push(esc(desc));
   parts.push('✅ ملف رقمي يصلك مباشرة على تيليجرام بعد الطلب', `${BASE_TAGS} ${tags}`);
-  return parts.join('\n\n');
+  return parts.join('\\n\\n');
 }
 
 export const orderUrl = (p) => (p.key ? `${BOT_URL}?start=o_${p.key}_${SIZE}` : BOT_URL);
@@ -59,35 +52,76 @@ async function call(env, method, payload) {
   const j = await res.json().catch(() => ({}));
   return { ok: !!j.ok, id: j.result && j.result.message_id, why: j.description || `HTTP ${res.status}` };
 }
-
 async function notifyOwner(env, text) {
-  if (env.TG_OWNER_ID) await tg(env, 'sendMessage', { chat_id: env.TG_OWNER_ID, text }).catch(() => {});
+  if (env.TG_TOKEN && env.TG_OWNER_ID) await tg(env, 'sendMessage', { chat_id: env.TG_OWNER_ID, text }).catch(() => {});
+}
+
+// D1 makes catalogue discovery durable across cron invocations and Worker restarts.
+// On first scan, current products become baseline: no historic catalogue blast.
+async function discover(env, slugs, now) {
+  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM autopost_products').first();
+  if (!Number(count?.n)) {
+    await env.DB.batch(slugs.map((slug) => env.DB.prepare(
+      "INSERT OR IGNORE INTO autopost_products(slug,status,created_at) VALUES(?,'baseline',?)"
+    ).bind(slug, now)));
+    return { seeded: true, added: 0 };
+  }
+  let added = 0;
+  for (const slug of slugs) {
+    const r = await env.DB.prepare(
+      "INSERT OR IGNORE INTO autopost_products(slug,status,created_at) VALUES(?,'pending',?)"
+    ).bind(slug, now).run();
+    added += Number(r.meta?.changes || 0);
+  }
+  return { seeded: false, added };
 }
 
 export async function autopost(env, scheduledTime = Date.now()) {
   const chat = env.TG_CHANNEL;
-  if (!chat || !env.TG_TOKEN) return { ok: false, why: 'TG_CHANNEL/TG_TOKEN not set' };
+  if (!chat || !env.TG_TOKEN || !env.DB) return { ok: false, why: 'TG_CHANNEL/TG_TOKEN/DB not set' };
+  const now = Number(scheduledTime) || Date.now();
   try {
     const base = site(env);
     const map = await fetch(`${base}/sitemap.xml`);
     if (!map.ok) throw new Error(`sitemap HTTP ${map.status}`);
     const slugs = bookSlugs(await map.text());
-    if (!slugs.length) throw new Error('no books in sitemap');
-    const start = pickIndex(Number(scheduledTime) || Date.now(), slugs.length);
-    let p = null;
-    for (let i = 0; i < slugs.length && !p; i++) {      // skip a page that is missing/unparseable
-      const slug = slugs[(start + i) % slugs.length];
-      const r = await fetch(`${base}/books/${slug}.html`);
-      if (r.ok) p = parseProduct(slug, await r.text(), env);
+    if (!slugs.length) return { ok: true, idle: true, why: 'no products in sitemap' };
+
+    const discovery = await discover(env, slugs, now);
+    // Recover expired claims. A timeout after Telegram accepted a post is inherently ambiguous.
+    await env.DB.prepare("UPDATE autopost_products SET status='pending',lease_token=NULL,lease_until=NULL WHERE status='sending' AND lease_until < ?").bind(now).run();
+    const candidate = await env.DB.prepare(
+      "SELECT slug FROM autopost_products WHERE status='pending' ORDER BY created_at,slug LIMIT 1"
+    ).first();
+    if (!candidate) return { ok: true, idle: true, seeded: discovery.seeded, added: discovery.added };
+
+    const token = crypto.randomUUID();
+    const claim = await env.DB.prepare(
+      "UPDATE autopost_products SET status='sending',lease_token=?,lease_until=? WHERE slug=? AND status='pending'"
+    ).bind(token, now + LEASE_MS, candidate.slug).run();
+    if (!claim.meta?.changes) return { ok: true, idle: true, why: 'another cron claimed the product' };
+
+    try {
+      const r = await fetch(`${base}/books/${candidate.slug}.html`);
+      if (!r.ok) throw new Error(`product HTTP ${r.status}`);
+      const p = parseProduct(candidate.slug, await r.text(), env);
+      if (!p) throw new Error('product page has no Product JSON-LD');
+      const caption = buildCaption(p), reply_markup = keyboard(p);
+      let sent = await call(env, 'sendPhoto', { chat_id: chat, photo: p.image, caption, parse_mode: 'HTML', reply_markup });
+      if (!sent.ok) sent = await call(env, 'sendMessage', { chat_id: chat, text: caption, parse_mode: 'HTML', reply_markup, disable_web_page_preview: false });
+      if (!sent.ok) throw new Error(sent.why);
+      await env.DB.prepare(
+        "UPDATE autopost_products SET status='sent',telegram_message_id=?,posted_at=?,lease_token=NULL,lease_until=NULL WHERE slug=? AND lease_token=?"
+      ).bind(String(sent.id || ''), now, candidate.slug, token).run();
+      return { ok: true, slug: candidate.slug, message_id: sent.id, added: discovery.added, seeded: discovery.seeded };
+    } catch (error) {
+      await env.DB.prepare(
+        "UPDATE autopost_products SET status='pending',lease_token=NULL,lease_until=NULL WHERE slug=? AND lease_token=?"
+      ).bind(candidate.slug, token).run();
+      throw error;
     }
-    if (!p) throw new Error('no product page could be read');
-    const caption = buildCaption(p), reply_markup = keyboard(p);
-    let r = await call(env, 'sendPhoto', { chat_id: chat, photo: p.image, caption, parse_mode: 'HTML', reply_markup });
-    if (!r.ok) r = await call(env, 'sendMessage', { chat_id: chat, text: caption, parse_mode: 'HTML', reply_markup, disable_web_page_preview: false });
-    if (!r.ok) throw new Error(r.why);
-    return { ok: true, slug: p.slug, message_id: r.id };
   } catch (e) {
-    await notifyOwner(env, '⚠️ فشل النشر التلقائي بالقناة: ' + (e && e.message ? e.message : e));
-    return { ok: false, why: String(e && e.message || e) };
+    await notifyOwner(env, '⚠️ فشل النشر التلقائي بالقناة: ' + String(e?.message || e));
+    return { ok: false, why: String(e?.message || e) };
   }
 }
