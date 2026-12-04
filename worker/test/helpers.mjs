@@ -8,6 +8,9 @@ export function fakeD1() {
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_admin_coupons.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0003_analytics.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0014_autopost_dedup.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0015_news_telegram_codes.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0016_smartzaki_news_subscribers.sql', import.meta.url), 'utf8'));
   const prepare = (sql) => {
     let args = [];
     const st = {
@@ -31,7 +34,7 @@ export function setup(over = {}) {
     const status = over.tgFail && over.tgFail(u, body) ? 403 : 200;
     return new Response('{"ok":true}', { status });
   };
-  const env = { DB: fakeD1(), TG_TOKEN: 'T', TG_OWNER_ID: '111', TG_WEBHOOK_SECRET: 'sec', RATE_SALT: 's', BOT_API_KEY: 'botkey', BREVO_API_KEY: 'bk', MAIL_FROM: 'me@example.com', SITE_URL: 'https://aboudiiii.github.io', ALLOWED_ORIGINS: 'https://aboudiiii.github.io' };
+  const env = { DB: fakeD1(), TG_TOKEN: 'T', SHOP_TG_TOKEN: 'ST', SHOP_OWNER_ID: '111', SHOP_BOT_USERNAME: 'SmartZaki_Bot', TG_OWNER_ID: '111', TG_WEBHOOK_SECRET: 'sec', RATE_SALT: 's', BOT_API_KEY: 'botkey', BREVO_API_KEY: 'bk', MAIL_FROM: 'me@example.com', SITE_URL: 'https://aboudiiii.github.io', ALLOWED_ORIGINS: 'https://aboudiiii.github.io' };
   return { env, calls, mails: () => calls.filter((c) => c.url.includes('brevo')), tgCalls: (m) => calls.filter((c) => c.url.includes('/' + m)) };
 }
 export const old = () => Date.now() - 10000;

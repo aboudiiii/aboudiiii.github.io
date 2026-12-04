@@ -21,7 +21,7 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 13);
+  assert.equal(files.length, 16);
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
@@ -1628,4 +1628,29 @@ test('receipt ownership and old orders: support and receipt flows leave pre-exis
   await seedUser(env, 5099); setMode(env, 5099, 'support'); await sendPhoto(env, 5099);
   assert.equal(snapshot(env), before);
   assert.equal(rows(env, 'SELECT * FROM shop_order_notifications WHERE order_id=20').length, 0, 'no back-filled notice for the old order');
+});
+
+test('Smart Zaki news subscription requires the one-time website code before storing subscriber or exposing channel', async () => {
+  const tg = installTelegram();
+  const env = shopEnv({ CHANNEL_URL: 'https://t.me/hayali_news', SHOP_BOT_USERNAME: 'SmartZaki_Bot' });
+  const start = await worker.fetch(new Request('https://w.test/api/news/telegram/start', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '10.0.0.1' },
+    body: JSON.stringify({ t: Date.now() - 5000, website: '' }),
+  }), env);
+  assert.equal(start.status, 200);
+  const challenge = await start.json();
+  assert.match(challenge.url, /^https:\/\/t\.me\/SmartZaki_Bot\?start=news_[a-f0-9]{32}$/);
+  assert.equal(rows(env, 'SELECT * FROM smartzaki_news_subscribers').length, 0);
+  await sendText(env, U, '/start news_' + challenge.nonce);
+  assert.match(tg.texts().at(-1), /الرمز/);
+  assert.equal(rows(env, 'SELECT * FROM smartzaki_news_subscribers').length, 0);
+  await sendText(env, U, challenge.code);
+  assert.equal(rows(env, 'SELECT chat_id FROM smartzaki_news_subscribers').length, 1);
+  assert.equal(one(env, 'SELECT chat_id FROM smartzaki_news_subscribers').chat_id, String(U));
+  assert.match(tg.texts().at(-1), /تم اشتراكك/);
+  assert.equal(tg.of('sendMessage').at(-1).body.reply_markup.inline_keyboard[0][0].url, 'https://t.me/hayali_news');
+  const poll = await worker.fetch(new Request('https://w.test/api/news/telegram/poll', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nonce: challenge.nonce }),
+  }), env);
+  assert.deepEqual(await poll.json(), { ok: true, confirmed: true, channel_url: 'https://t.me/hayali_news' });
 });

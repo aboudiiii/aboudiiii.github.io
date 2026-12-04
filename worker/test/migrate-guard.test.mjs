@@ -117,13 +117,16 @@ test('migrateMain fails loudly if apply fails or the post-check shows anything u
 
 test('the repository migrations are sequential, correctly named and the shop ones come after the website ones', () => {
   const files = listMigrations(new URL('../migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-  assert.equal(files.length, 13);
-  assert.ok(files.at(-1).startsWith('0013_'), 'order notification outbox migration is last');
+  assert.equal(files.length, 16);
+  assert.ok(files.at(-4).startsWith('0013_order_notification_outbox'));
+  assert.ok(files.at(-3).startsWith('0014_autopost_dedup'));
+  assert.ok(files.at(-2).startsWith('0015_news_telegram_codes'));
+  assert.ok(files.at(-1).startsWith('0016_smartzaki_news_subscribers'));
   files.forEach((f, i) => assert.equal(Number(f.slice(0, 4)), i + 1, f));
   assert.ok(files[3].startsWith('0004_shopbot'));
-  assert.ok(files.at(-3).startsWith('0011_'));
-  assert.ok(files.at(-2).startsWith('0012_shared_cart_and_currency'));
-  assert.ok(files.at(-1).startsWith('0013_order_notification_outbox'));
+  assert.ok(files.at(-6).startsWith('0011_'));
+  assert.ok(files.at(-5).startsWith('0012_shared_cart_and_currency'));
+  assert.ok(files.at(-4).startsWith('0013_order_notification_outbox'));
 });
 
 test('sha256Of ignores CRLF vs LF so Windows and CI compute the same value; real migration hashes are stable', () => {

@@ -61,8 +61,7 @@ async function onMessage(env, m) {
   }
   if (/^\/(start|id)\b/.test(text)) {
     if (String(env.TG_OWNER_ID) === '0') return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'Chat ID: ' + chat }));
-    const fresh = await addTelegram(env, chat);
-    return void (await tg(env, 'sendMessage', { chat_id: chat, text: (fresh ? 'تم اشتراكك ✅ ' : 'أنت مشترك بالفعل ✅ ') + 'ستصلك رسالة عند صدور كتاب جديد في مكتبة الحيالي الرقمية.\nلإلغاء الاشتراك أرسل /stop\n\n' + SITE(env), reply_markup: joinKb(env) }));
+    return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'للاشتراك بأخبار مكتبة الحيالي، استخدم زر الاشتراك في الموقع وأكّد الرمز عبر Smart Zaki.\n\n' + SITE(env) }));
   }
   if (/^\/stop\b/.test(text)) {
     await removeTelegram(env, chat);
