@@ -79,7 +79,7 @@ test('Smart Zaki shop webhook completes website Telegram login with chat-bound o
 
 test('Smart Zaki ShopBot webhook completes website Telegram login and loads Telegram-linked purchases', async () => {
   const { shopEnv, installTelegram, sendText } = await import('./shop-helpers.mjs');
-  const env = shopEnv();
+  const env = shopEnv({ BOT_API_KEY: 'botkey' });
   const tg = installTelegram();
   await post(env, '/api/orders', { code: 'SMART-ZAKI-1', items: ['y'], telegram_id: 777, total_usd: 3.33 }, { headers: { 'X-Bot-Key': 'botkey' } });
   const start = await post(env, '/api/auth/tg/start', { t: old() });
