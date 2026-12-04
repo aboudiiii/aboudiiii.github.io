@@ -13,7 +13,7 @@ test('product parsing drops printing sentences and builds Smart Zaki order link'
   const p = parseProduct('a-novel', page('a-novel','رواية','o'));
   assert.equal(p.desc,'وصف أول. جملة ثالثة.');
   assert.equal(orderUrl(p),'https://t.me/SmartZaki_Bot?start=o_o_A4');
-  assert.match(buildCaption(p),/^📖 <b>رواية<\\/b>/);
+  assert.ok(buildCaption(p).startsWith('📖 <b>رواية</b>'));
 });
 test('first catalogue scan seeds baseline and does not blast old products', async () => {
   const DB=fakeD1(), sent=[];
