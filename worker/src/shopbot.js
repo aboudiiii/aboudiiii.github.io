@@ -7,7 +7,7 @@ import { confirmNewsTelegram, createAnnouncement, cancelAnnouncement, sendAnnoun
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) * multiplier / 100).toFixed(2);
-const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 200 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 200 : 0));
+const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 100 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 125 : 0));
 async function moneyDual(env,n,multiplier=1) {
   const row=await env.DB.prepare("SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").first();
   const rate=Number(row?.setting_value);

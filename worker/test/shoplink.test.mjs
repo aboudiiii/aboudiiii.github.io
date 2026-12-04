@@ -37,7 +37,7 @@ test('approval mirrors the order into orders/order_items with the amount the cus
   await approve(env, 1);
   const o = web(env, 1), shop = one(env, 'SELECT * FROM shop_orders WHERE id=1');
   assert.deepEqual([o.code, o.telegram_id, o.email], ['shop-1', String(U), null]);
-  assert.equal(o.total_usd, 8.82, '700 - 10% = 630, x1.4 = 882 cents');
+  assert.equal(o.total_usd, 7.55, '599 - 10% = 539, x1.4 = 755 cents');
   assert.equal(o.total_usd, shop.total_usd_cents / 100);
   assert.equal(o.paid_at, shop.approved_at);
   assert.equal(o.created_at, shop.created_at);
@@ -99,7 +99,7 @@ test('the customer account page, /api/stats, the admin dashboard and the owner r
   // customer account (Telegram login session = tg:<id>)
   const mine = await (await api(env, '/api/me', await loginAs(env, 'tg:' + U))).json();
   assert.equal(mine.ok, true);
-  assert.deepEqual(mine.orders.map((o) => [o.code, o.total, o.items]), [['shop-1', 7, ['i']]]);
+  assert.deepEqual(mine.orders.map((o) => [o.code, o.total, o.items]), [['shop-1', 5.99, ['i']]]);
   const other = await (await api(env, '/api/me', await loginAs(env, 'tg:' + V))).json();
   assert.deepEqual(other.orders, [], 'another customer does not see it');
   const emailUser = await (await api(env, '/api/me', await loginAs(env, 'someone@example.com'))).json();
@@ -113,7 +113,7 @@ test('the customer account page, /api/stats, the admin dashboard and the owner r
   const admin = await (await api(env, '/api/admin/summary', await loginAs(env, 'tg:' + OWNER))).json();
   assert.equal(admin.ok, true);
   assert.equal(admin.orders, 1);
-  assert.equal(admin.recorded_revenue_usd, 7);
+  assert.equal(admin.recorded_revenue_usd, 5.99);
   assert.deepEqual(admin.top_products.map((p) => [p.product, p.n]), [['i', 1]]);
   assert.equal(admin.recent_orders[0].code, 'shop-1');
   assert.equal(admin.customers, 1);
@@ -123,7 +123,7 @@ test('the customer account page, /api/stats, the admin dashboard and the owner r
   await sendScheduledReports(env, Date.now() + 3600000);
   const report = tg.texts().find((t) => /التقرير اليومي/.test(t));
   assert.match(report, /الطلبات: 1/);
-  assert.match(report, /\$7\.00/);
+  assert.match(report, /\$5\.99/);
   assert.match(report, /i \(1\)/);
 });
 
@@ -132,7 +132,7 @@ test('reader (book) orders are mirrored too', async () => {
   const env = await env_();
   await press(env, U, 's:toggle:y'); await press(env, U, 's:checkout'); await press(env, U, 's:size:A4');
   await sendPhoto(env, U); await approve(env, 1);
-  assert.equal(web(env, 1).total_usd, 3.33);
+  assert.equal(web(env, 1).total_usd, 3.99);
   assert.deepEqual(items(env, 1), ['y']);
 });
 
@@ -149,7 +149,7 @@ test('a failing mirror never fails or undoes the delivery, and the daily sync re
   assert.ok(logged.some((l) => /shop_mirror_failed/.test(l)));
   assert.equal(web(env, 1), undefined, 'not mirrored yet');
   assert.equal(await syncShopOrders(env), 1, 'sync repairs it');
-  assert.equal(web(env, 1).total_usd, 7);
+  assert.equal(web(env, 1).total_usd, 5.99);
   assert.equal(await syncShopOrders(env), 0);
 });
 
