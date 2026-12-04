@@ -21,7 +21,7 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 13);
+  assert.equal(files.length, 16);
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
