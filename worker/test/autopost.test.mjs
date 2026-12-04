@@ -54,17 +54,18 @@ test('new product is posted once; subsequent cron runs stay idle until another p
   assert.equal(DB.db.prepare("SELECT COUNT(*) n FROM autopost_products WHERE status='sent'").get().n,2);
 });
 test('Telegram send failure releases claim for a later retry', async () => {
-  const DB=fakeD1(); let fail=true, sent=0;
+  const DB=fakeD1(); let fail=true, sent=0, slugs=['old'];
   globalThis.fetch=async (url,init)=>{
     const u=String(url);
-    if(u.endsWith('/sitemap.xml')) return new Response(SITEMAP(['old','fresh']));
-    if(u.includes('/books/')) return new Response(page('fresh','جديد','k'));
+    if(u.endsWith('/sitemap.xml')) return new Response(SITEMAP(slugs));
+    if(u.includes('/books/')) return new Response(page(u.split('/').pop().replace('.html',''),'جديد','k'));
     const body=JSON.parse(init.body);
     if(body.chat_id==='@news'){sent++;return new Response(JSON.stringify(fail?{ok:false,description:'failed'}:{ok:true,result:{message_id:8}}))}
     return new Response('{"ok":true}');
   };
   const env={DB,SHOP_TG_TOKEN:'ST',TG_CHANNEL:'@news',SHOP_OWNER_ID:'1',SITE_URL:'https://aboudiiii.github.io'};
-  await autopost(env,1000); // seed
+  await autopost(env,1000); // seed existing product as baseline
+  slugs.push('fresh');
   const failed=await autopost(env,2000);
   assert.equal(failed.ok,false);
   assert.equal(DB.db.prepare("SELECT status FROM autopost_products WHERE slug='fresh'").get().status,'pending');
