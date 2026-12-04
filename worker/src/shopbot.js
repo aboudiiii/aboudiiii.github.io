@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { safeEqual } from './util.js';
 import { mirrorShopOrder } from './shoplink.js';
 import { redeemCartSession } from './shopcart.js';
-import { confirmNewsTelegram } from './subs.js';
+import { confirmNewsTelegram, createAnnouncement, cancelAnnouncement, sendAnnouncement } from './subs.js';
 
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -546,6 +546,17 @@ async function callback(env, cb) {
     }
     return;
   }
+  if (action==='news_send' || action==='news_cancel') {
+    if(!admin) return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'غير مصرّح'});
+    if(action==='news_cancel') {
+      await cancelAnnouncement(env,data[2]);
+      return tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:'تم إلغاء الإعلان'});
+    }
+    const result=await sendAnnouncement(env,data[2],env.SITE_URL||'https://aboudiiii.github.io','');
+    await tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text:result.error?'الإعلان غير متاح':(result.rest?'أُرسلت دفعة، اضغط إرسال الباقي':'اكتمل الإرسال')});
+    if(result.rest) await say(env,chat,`تبقّى ${result.rest} مشترك. اضغط إرسال الباقي من معاينة الإعلان مرة أخرى.`);
+    return;
+  }
   await user(env,cb.from);
   if(action==='home') await home(env,chat);
   else if(action==='cat') await showCategory(env,chat,data[2]);
@@ -689,6 +700,14 @@ export async function shopWebhook(req,env,url,ctx) {
         } else await home(env,m.chat.id);
       }
       
+      else if (String(m.chat.id)===String(env.SHOP_OWNER_ID||'') && /^\\/announce\\b/.test(m.text||'')) {
+        const body=String(m.text).replace(/^\\/announce(@\\w+)?\\s*/,'').trim();
+        if(body.length<5) await say(env,m.chat.id,'اكتب نص الإعلان بعد الأمر. مثال: /announce صدر كتاب جديد');
+        else {
+          const a=await createAnnouncement(env,body);
+          await say(env,m.chat.id,`📣 معاينة الإعلان\\n\\n${esc(body)}\\n\\nسيصل إلى ${a.telegram} مشترك تيليجرام.`,kb([[{text:'📣 إرسال للمشتركين',callback_data:'s:news_send:'+a.id},{text:'❌ إلغاء',callback_data:'s:news_cancel:'+a.id}]]));
+        }
+      }
       else if(m.text==='/cancel') {
         await env.DB.prepare("UPDATE shop_users SET active_mode='' WHERE telegram_id=?").bind(String(m.from.id)).run();
         await say(env,m.chat.id,'تم الإلغاء.');
