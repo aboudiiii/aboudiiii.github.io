@@ -31,35 +31,6 @@ var mo;function watch(){["slist","sdetail"].forEach(function(id){var n=$(id);if(
 mo=new MutationObserver(function(){mo.disconnect();decorate();watch()});
 api("/api/stats").then(function(d){if(d&&d.ok&&d.orders){ORD=d.orders;decorate();watch()}});
 
-/* ----- Telegram news subscription (separate from customer account login) ----- */
-var newsNonce=null,newsTimer=null;
-var newsBtn=$("subTg");
-function pollNews(endAt){
- if(!newsNonce||Date.now()>endAt){if(newsBtn)newsBtn.disabled=false;return}
- api("/api/news/telegram/poll",{nonce:newsNonce}).then(function(d){
-  if(d.ok&&d.confirmed){
-   msg("subSt","تم اشتراكك بنجاح! قناة الأخبار أصبحت متاحة أدناه.","Subscription confirmed! The news channel is now available below.");
-   var join=$("newsChannel");if(join&&d.channel_url){join.href=d.channel_url;join.hidden=false}
-   if(newsBtn)newsBtn.hidden=true;newsNonce=null;return;
-  }
-  if(d.ok){newsTimer=setTimeout(function(){pollNews(endAt)},1800);return}
-  err("subSt",d);if(newsBtn)newsBtn.disabled=false;
- });
-}
-if(newsBtn){
- newsBtn.hidden=false;
- newsBtn.addEventListener("click",function(e){
-  e.preventDefault();newsBtn.disabled=true;clearTimeout(newsTimer);
-  api("/api/news/telegram/start",{website:""}).then(function(d){
-   if(!d.ok){newsBtn.disabled=false;err("subSt",d);return}
-   newsNonce=d.nonce;
-   var code=$("newsCode");if(code){code.textContent=d.code;code.hidden=false}
-   var open=$("newsOpen");if(open){open.href=d.url;open.hidden=false}
-   msg("subSt","افتح Smart Zaki واضغط Start، ثم أرسل له الرمز الظاهر هنا. لا تشارك الرمز مع أحد.","Open Smart Zaki, press Start, then send it the code shown here. Never share the code.");
-   pollNews(Date.now()+5*60*1000);
-  });
- });
-}
 /* ----- account ----- */
 var af=$("accForm"),cf=$("codeForm"),mail="";
 function show(v){$("accIn").hidden=v!=="in";$("accCode").hidden=v!=="code";$("accOut").hidden=v!=="out"}
