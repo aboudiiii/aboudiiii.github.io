@@ -124,8 +124,8 @@ test('the repository migrations are sequential, correctly named and the shop one
   assert.ok(files.at(-1).startsWith('0016_smartzaki_news_subscribers'));
   files.forEach((f, i) => assert.equal(Number(f.slice(0, 4)), i + 1, f));
   assert.ok(files[3].startsWith('0004_shopbot'));
-  assert.ok(files.at(-3).startsWith('0011_'));
-  assert.ok(files.at(-2).startsWith('0012_shared_cart_and_currency'));
+  assert.ok(files.at(-6).startsWith('0011_'));
+  assert.ok(files.at(-5).startsWith('0012_shared_cart_and_currency'));
   assert.ok(files.at(-4).startsWith('0013_order_notification_outbox'));
 });
 
