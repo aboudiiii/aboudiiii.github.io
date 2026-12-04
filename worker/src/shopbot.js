@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { safeEqual } from './util.js';
 import { mirrorShopOrder } from './shoplink.js';
 import { redeemCartSession } from './shopcart.js';
+import { confirmNewsTelegram } from './subs.js';
 
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -647,8 +648,23 @@ export async function shopWebhook(req,env,url,ctx) {
         // Owner account is still in support mode: say so instead of ignoring the photo silently. Nothing is forwarded or stored.
         await say(env,m.chat.id,'أنت في وضع الدعم، لذلك لم تُعالَج الصورة ولم تُرسل لأي جهة ولم تُربط بأي طلب.\nأرسل /cancel للخروج من وضع الدعم ثم أعد إرسال الصورة.');
       }
+      else if (/^\\d{6}$/.test(String(m.text||'').trim())) {
+        const pending = await env.DB.prepare("SELECT nonce FROM news_telegram_codes WHERE chat_id=? AND confirmed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1").bind(String(m.chat.id),Date.now()).first();
+        if (pending) {
+          const result = await confirmNewsTelegram(env,m.chat.id,pending.nonce,String(m.text).trim());
+          if (result.ok) await say(env,m.chat.id,'تم اشتراكك بأخبار المكتبة بنجاح ✅\\nتابع قناة أخبار المكتبة من الزر أدناه.',kb([[{text:'📢 قناة أخبار المكتبة',url:env.CHANNEL_URL||'https://t.me/AlHayaliLibrary'}]]));
+          else await say(env,m.chat.id,'الرمز غير صحيح أو منتهي. أعد طلب رمز جديد من الموقع.');
+        } else await say(env,m.chat.id,'لا يوجد طلب اشتراك مفتوح. ارجع إلى موقع المكتبة واطلب رمزاً جديداً.');
+      }
       else if(/^\/start/.test(m.text||'')) {
         const payload=(m.text||'').trim().split(/\s+/,2)[1]||'';
+        const newsMatch=payload.match(/^news_([a-f0-9]{32})$/);
+        if (newsMatch) {
+          const bound=await env.DB.prepare("UPDATE news_telegram_codes SET chat_id=? WHERE nonce=? AND expires_at>? AND confirmed_at IS NULL AND (chat_id IS NULL OR chat_id=?)").bind(String(m.chat.id),newsMatch[1],Date.now(),String(m.chat.id)).run();
+          if (bound.meta?.changes) await say(env,m.chat.id,'لتأكيد اشتراك أخبار المكتبة، أرسل رمز التحقق المكوّن من 6 أرقام الظاهر على الموقع. لا تشارك الرمز مع أي شخص.');
+          else await say(env,m.chat.id,'رابط الاشتراك منتهي أو مستخدم. ارجع للموقع واطلب رمزاً جديداً.');
+          return;
+        }
         const match=payload.match(/^ref_(\d{5,20})$/);
         const cartMatch=payload.match(/^cart_([a-f0-9]{48})$/);
         const productMatch=payload.match(/^o_([a-z0-9_-]{1,12})_(A4|Letter|both)$/i);
