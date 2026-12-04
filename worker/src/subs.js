@@ -4,7 +4,9 @@ import { tg } from './tgapi.js';
 
 const TG_BATCH = 30;
 async function newsBotTelegram(env, method, payload) {
-  return fetch('https://api.telegram.org/bot' + env.SHOP_TG_TOKEN + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const response = await fetch('https://api.telegram.org/bot' + env.SHOP_TG_TOKEN + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok && data.ok === true, status: response.status, description: data.description || '' };
 }
 
 /* ---------- email subscribers (double opt-in) ---------- */
