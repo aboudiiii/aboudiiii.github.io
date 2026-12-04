@@ -18,6 +18,7 @@ Status: the Worker code (ShopBot, protected reader, website integration) is merg
 | `SHOP_TG_WEBHOOK_SECRET` | secret, 16 to 256 chars of `A-Za-z0-9_-` (otherwise the Worker answers 503) | locally |
 | `SHOP_OWNER_ID` | secret, numeric Telegram id of the owner (the owner must have sent `/start` to the bot) | locally or `worker-secrets.yml` |
 | `SHOP_PAYMENT_INSTRUCTIONS` | secret (may contain account details) | locally or `worker-secrets.yml` |
+| `SHOP_RECEIPTS_CHANNEL_ID` | secret, private Telegram channel/supergroup id (`-100…`) | locally or `worker-secrets.yml`; the bot must be an admin with permission to post and manage its messages |
 | `SHOP_READER_URL` | public var in `wrangler.toml`: https origin of the Worker, no path, no trailing slash | `wrangler.toml` |
 | `SHOP_BOT_USERNAME` | public var in `wrangler.toml` | `wrangler.toml` |
 | `SHOP_FILES` | R2 binding | `wrangler.toml` |
@@ -29,7 +30,7 @@ Never put tokens, keys, passwords or database backups in Git, in GitHub Actions 
 - Catalog and checkout: 16 products, country price multipliers from `shop_countries`, totals and coupon discounts computed on the server, A4/Letter/both file choice.
 - Coupons: reserved atomically before the order is created, rolled back if order creation fails, released exactly once when an order is cancelled, rejected or expires (`coupon_release_state`).
 - Orders: `pending` -> `review` (receipt photo) -> `approved` or `rejected`/`cancelled`; `delivery_failed` is retryable (5 attempts per file). Pending orders without a receipt are cancelled after 48 hours by the 05:00 UTC cron.
-- Receipts: the receipt is stored before the owner is notified; if the notification fails nothing is lost and the owner can resend it with `/receipt <id>`.
+- Receipts: the receipt is stored before it is posted **only** to the configured private receipts/support channel (`SHOP_RECEIPTS_CHANNEL_ID`); it is never copied to the owner's private chat. If the channel post fails, the order and receipt remain recoverable and the owner can retry with `/receipt <id>`, which also posts to the channel only.
 - Owner commands: `/help`, `/pending`, `/stats`, `/coupon CODE PERCENT MAX`, `/receipt ID`. Every admin action checks the sender id.
 - Abuse protection: 30 updates per minute per user (owner exempt), `shop_users.blocked` honoured, duplicate update ids ignored.
 - Reader books (`n`, `r`, `y`, `j`, `v`, `x`; 124/109/53/62/47/93 pages): delivered as a Mini App link, never as the PDF. Sessions last 15 minutes, only a token hash is stored, 10 sessions per 10 minutes, 60 pages per minute, and a view budget of 3x the page count per session. Missing or zero-byte pages are never served and no link is sent for a book whose first or last page is missing or empty. The watermark is a CSS overlay built from Telegram-signed data; it is not baked into the page image.
@@ -49,7 +50,7 @@ When an order becomes `approved` it is copied into the website tables so that th
 - `worker/scripts/d1-backup.mjs --out <folder outside the repository>`: export + verify (SQLite import, `integrity_check`, row counts against the live database with SELECT only) + Time Travel bookmark + manifest. Refuses any git work tree. The backup contains customer data and is never uploaded.
 - `worker/scripts/d1-migrate-one.mjs`: applies exactly one migration. Dry run unless `--execute`. Requires the next-pending file, its sha256 (CRLF-normalised), `APPLY <file>` and a bookmark. The `d1-migrate.yml` workflow runs the same script behind a GitHub Environment with required reviewers.
 - `worker/scripts/verify-r2-assets.mjs`: read-only check of the 534 expected R2 objects (26 product files, 16 covers, 4 samples, 488 reader pages): missing, empty or wrong-format objects are reported.
-- `deploy-worker.yml`: tests, refuses to deploy while migrations are pending, dry run, deploy. `worker-secrets.yml`: four allow-listed secrets only. Bot tokens and webhook secrets are set locally.
+- `deploy-worker.yml`: tests, refuses to deploy while migrations are pending, dry run, deploy. `worker-secrets.yml`: five allow-listed secrets only (`SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`, `SHOP_RECEIPTS_CHANNEL_ID`, `BREVO_API_KEY`, `MAIL_FROM`). Bot tokens and webhook secrets are set locally.
 
 ## Migrations: final safe order
 
@@ -75,9 +76,9 @@ Notes: compute the hash yourself (`d1-migrate-one.mjs` prints it in its dry run)
 2. Optional but recommended: an isolated test environment (separate Worker, D1 and R2 bucket, no cron, a throw-away test bot) and a full run of the scenarios below.
 3. Migrations one at a time (table above), verifying counts after each.
 4. R2 completeness (`verify-r2-assets.mjs`) before `0010`.
-5. Secrets (`SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`) and a webhook secret of 16+ chars; the public vars are already in `wrangler.toml`.
+5. Secrets (`SHOP_OWNER_ID`, `SHOP_PAYMENT_INSTRUCTIONS`, `SHOP_RECEIPTS_CHANNEL_ID`) and a webhook secret of 16+ chars; configure a private channel id beginning `-100`, add the bot as an admin with the required posting/message-management permissions, and keep bot tokens local. The public vars are already in `wrangler.toml`.
 6. `wrangler deploy --dry-run`, then `deploy-worker.yml`. Rollback: `wrangler rollback <previous version id>`.
-7. Test bot: order, receipt, approve, reject, coupon, cancel, `/receipt`, samples, support relay, reader (second account refused, session expiry and renewal), flood limit.
+7. Test bot in the isolated staging channel: order, receipt posted to the channel only (no owner DM), channel approval/rejection buttons, `/receipt` retry to the channel only, coupon, cancel, samples, support text/media relay and owner replies from channel posts, reader (second account refused, session expiry and renewal), flood limit.
 8. Reader inside Telegram on a real phone (CSP and Mini App behaviour).
 9. cutover to the real bot: set the real `SHOP_TG_TOKEN`, register the webhook once with `/setup-shop/<secret>`, stop the Termux polling at that moment. Rollback: `deleteWebhook` for the shop bot and restart Termux (Telegram keeps pending updates for 24 hours). Orders created through the Worker in the meantime stay in D1 and are unknown to the legacy bot.
 
