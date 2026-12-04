@@ -63,6 +63,20 @@ test('same answer whether or not the email has orders (no account enumeration)',
   assert.deepEqual(a, b);
 });
 
+test('Smart Zaki shop webhook completes website Telegram login with chat-bound one-time code', async () => {
+  const ctx = setup();
+  const { s, c: code } = await (await post(ctx.env, '/api/auth/tg/start', { t: old() })).json();
+  assert.match(s, /^[a-f0-9]{32}$/);
+  await say(ctx.env, '/start login_' + s, 777);
+  assert.match(ctx.telegram.texts().at(-1), /الرمز/);
+  assert.equal((await (await post(ctx.env, '/api/auth/tg/poll', { s })).json()).pending, true);
+  await say(ctx.env, code, 777);
+  const result = await (await post(ctx.env, '/api/auth/tg/poll', { s })).json();
+  assert.equal(result.email, 'tg:777');
+  const me = await (await get(ctx.env, '/api/me', { headers: { Authorization: 'Bearer ' + result.token } })).json();
+  assert.equal(me.orders.length, 0);
+});
+
 test('Telegram login: start -> bot /start login_<s> -> type the on-site code -> poll gives a session', async () => {
   const ctx = setup();
   await post(ctx.env, '/api/orders', { code: 'T1', items: ['y'], telegram_id: 777, total_usd: 3.33 }, { headers: { 'X-Bot-Key': 'botkey' } });
