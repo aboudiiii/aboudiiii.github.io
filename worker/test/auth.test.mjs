@@ -86,7 +86,7 @@ test('Smart Zaki ShopBot webhook completes website Telegram login and loads Tele
   assert.equal(start.status, 200);
   const { s, c: code } = await start.json();
   assert.match(s, /^[a-f0-9]{32}$/);
-  assert.match(code, /^\\d{6}$/);
+  assert.match(code, /^\d{6}$/);
   await sendText(env, 777, '/start login_' + s);
   assert.match(tg.texts().at(-1), /الرمز/);
   assert.equal((await (await post(env, '/api/auth/tg/poll', { s })).json()).pending, true);
