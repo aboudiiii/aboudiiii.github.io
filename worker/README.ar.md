@@ -29,7 +29,7 @@
 | 1. نسخة D1 احتياطية | **محلياً فقط:** `node scripts/d1-backup.mjs --out <مجلد خارج المستودع>` | تصدّر القاعدة، وتتحقق منها (`integrity_check` وأعداد الصفوف مقابل القاعدة الحية بـSELECT فقط)، وتسجّل علامة Time Travel ومانيفست. ترفض أي مجلد داخل مستودع Git. لا workflow ولا artifact لها |
 | 2. تطبيق migration | `node scripts/d1-migrate-one.mjs ...` محلياً، أو `d1-migrate.yml` | ملف واحد في كل تشغيل، تجربة جافة افتراضياً (`--execute` للتنفيذ)، يشترط: أنه التالي في الطابور، وبصمة sha256 للملف الذي راجعته، وعبارة `APPLY <الملف>`، وعلامة Time Travel |
 | 3. التحقق من R2 | `node scripts/verify-r2-assets.mjs` | قراءة فقط: يتحقق من وجود الـ534 كائناً وحجمها وصيغتها (بما فيها الـ488 صفحة). لا يكتب ولا يحذف |
-| 4. الأسرار | محلياً: `npx wrangler secret put NAME`، أو `worker-secrets.yml` | الـworkflow يقبل أربعة أسرار فقط (`SHOP_OWNER_ID` و`SHOP_PAYMENT_INSTRUCTIONS` و`BREVO_API_KEY` و`MAIL_FROM`). توكنات البوتات وأسرار الـwebhook تُضبط محلياً فقط |
+| 4. الأسرار | محلياً: `npx wrangler secret put NAME`، أو `worker-secrets.yml` | الـworkflow يقبل خمسة أسرار محددة (`SHOP_OWNER_ID` و`SHOP_PAYMENT_INSTRUCTIONS` و`SHOP_RECEIPTS_CHANNEL_ID` و`BREVO_API_KEY` و`MAIL_FROM`). معرّف القناة يجب أن يكون لقناة/مجموعة Telegram خاصة بصيغة `-100…`. توكنات البوتات وأسرار الـwebhook تُضبط محلياً فقط |
 | 5. نشر الكود | `deploy-worker.yml` | يشغّل الاختبارات، ويرفض النشر إن بقيت migrations معلّقة، ويجري `--dry-run` ثم ينشر. لا migrations ولا أسرار ولا R2 |
 | 6. webhook بوت المتجر | يدوياً: `GET /setup-shop/<SHOP_TG_WEBHOOK_SECRET>` | بعد نجاح اختبار بوت منفصل فقط. تسجيله على بوت المتجر الحقيقي يوقف الـpolling القديم على Termux |
 
