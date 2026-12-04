@@ -57,7 +57,7 @@ export async function createAnnouncement(env, text) {
 }
 export async function counts(env) {
   const e = { n: 0 }; // News subscriptions are Telegram-only; legacy email rows are intentionally ignored.
-  const t = await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE channel = 'telegram' AND confirmed = 1").first();
+  const t = await env.DB.prepare('SELECT COUNT(*) AS n FROM smartzaki_news_subscribers').first();
   return { email: 0, telegram: t.n };
 }
 export async function cancelAnnouncement(env, id) {
@@ -71,15 +71,15 @@ export async function sendAnnouncement(env, id, siteUrl, origin) {
   // News delivery is Telegram-only. Legacy email subscribers are not contacted.
   const emailSent = 0;
   let tgSent = 0;
-  const tgSubs = (await env.DB.prepare("SELECT id, address FROM subscribers WHERE channel = 'telegram' AND confirmed = 1 AND id > ? ORDER BY id LIMIT ?").bind(a.tg_offset, TG_BATCH).all()).results;
+  const tgSubs = (await env.DB.prepare('SELECT id, chat_id AS address FROM smartzaki_news_subscribers WHERE id > ? ORDER BY id LIMIT ?').bind(a.tg_offset, TG_BATCH).all()).results;
   let last = a.tg_offset;
   for (const s of tgSubs) {
     const r = await newsBotTelegram(env, 'sendMessage', { chat_id: s.address, text: a.body });
     if (r.ok) tgSent++;
-    else if (r.status === 403) await removeTelegram(env, s.address); // user blocked the bot
+    else if (r.status === 403) await env.DB.prepare('DELETE FROM smartzaki_news_subscribers WHERE chat_id=?').bind(s.address).run(); // user blocked Smart Zaki
     last = s.id;
   }
-  const rest = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE channel = 'telegram' AND confirmed = 1 AND id > ?").bind(last).first()).n;
+  const rest = (await env.DB.prepare('SELECT COUNT(*) AS n FROM smartzaki_news_subscribers WHERE id > ?').bind(last).first()).n;
   await env.DB.prepare('UPDATE announcements SET tg_offset = ?, status = ? WHERE id = ?').bind(last, rest ? 'sending' : 'done', id).run();
   return { emailSent, tgSent, rest };
 }
@@ -117,7 +117,8 @@ export async function confirmNewsTelegram(env, chatId, nonce, code) {
     await env.DB.prepare('UPDATE news_telegram_codes SET attempts=attempts+1 WHERE nonce=?').bind(nonce).run();
     return { ok: false, error: 'invalid_code' };
   }
-  await env.DB.prepare('UPDATE news_telegram_codes SET confirmed_at=? WHERE nonce=? AND confirmed_at IS NULL').bind(now(), nonce).run();
-  await addTelegram(env, chatId);
+  const confirmed = await env.DB.prepare('UPDATE news_telegram_codes SET confirmed_at=? WHERE nonce=? AND confirmed_at IS NULL AND expires_at>?').bind(now(), nonce, now()).run();
+  if (!confirmed.meta?.changes) return { ok: false, error: 'already_used' };
+  await env.DB.prepare('INSERT OR IGNORE INTO smartzaki_news_subscribers(chat_id,created_at) VALUES(?,?)').bind(String(chatId),now()).run();
   return { ok: true };
 }
