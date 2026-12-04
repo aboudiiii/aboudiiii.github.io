@@ -1,7 +1,6 @@
 // Scheduled product announcements with persistent D1 deduplication.
 // First run seeds the current catalogue as baseline; only products added afterwards are posted.
 import { esc } from './util.js';
-import { tg } from './tgapi.js';
 
 const BOT_URL = 'https://t.me/SmartZaki_Bot';
 const SIZE = 'A4';
@@ -48,12 +47,12 @@ export const orderUrl = (p) => (p.key ? `${BOT_URL}?start=o_${p.key}_${SIZE}` : 
 export const keyboard = (p) => ({ inline_keyboard: [[{ text: '🛒 اطلب الآن', url: orderUrl(p) }], [{ text: '🌐 صفحة المنتج', url: p.url }]] });
 
 async function call(env, method, payload) {
-  const res = await tg(env, method, payload);
+  const res = await fetch(`https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const j = await res.json().catch(() => ({}));
   return { ok: !!j.ok, id: j.result && j.result.message_id, why: j.description || `HTTP ${res.status}` };
 }
 async function notifyOwner(env, text) {
-  if (env.TG_TOKEN && env.TG_OWNER_ID) await tg(env, 'sendMessage', { chat_id: env.TG_OWNER_ID, text }).catch(() => {});
+  if (env.SHOP_TG_TOKEN && env.SHOP_OWNER_ID) await fetch(`https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: env.SHOP_OWNER_ID, text }) }).catch(() => {});
 }
 
 // D1 makes catalogue discovery durable across cron invocations and Worker restarts.
@@ -78,7 +77,7 @@ async function discover(env, slugs, now) {
 
 export async function autopost(env, scheduledTime = Date.now()) {
   const chat = env.TG_CHANNEL;
-  if (!chat || !env.TG_TOKEN || !env.DB) return { ok: false, why: 'TG_CHANNEL/TG_TOKEN/DB not set' };
+  if (!chat || !env.SHOP_TG_TOKEN || !env.DB) return { ok: false, why: 'TG_CHANNEL/SHOP_TG_TOKEN/DB not set' };
   const now = Number(scheduledTime) || Date.now();
   try {
     const base = site(env);
