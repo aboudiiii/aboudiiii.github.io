@@ -13,7 +13,7 @@ function api(path,body,auth){
  var h={"Content-Type":"application/json"};if(auth&&tok)h.Authorization="Bearer "+tok;
  if(body)body.t=T0;
  return fetch(API+path,{method:body?"POST":"GET",headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return {ok:false}}).then(function(d){d.status=r.status;return d})}).catch(function(){return {ok:false,error:"network"}})}
-var M={bad_email:["اكتب بريدًا صحيحًا.","Enter a valid email."],rate_limited:["محاولات كثيرة. حاول لاحقًا.","Too many attempts. Try later."],too_fast:["انتظر لحظات ثم أعد المحاولة.","Please wait a moment and try again."],invalid_code:["الرمز غير صحيح أو منتهٍ.","The code is wrong or expired."],mail_failed:["تعذّر إرسال البريد الآن.","Could not send the email now."]};
+var M={rate_limited:["محاولات كثيرة. حاول لاحقًا.","Too many attempts. Try later."],too_fast:["انتظر لحظات ثم أعد المحاولة.","Please wait a moment and try again."],invalid_code:["الرمز غير صحيح أو منتهٍ.","The code is wrong or expired."]};
 function msg(id,ar,en,bad){var n=$(id);if(!n)return;n.className="rvst"+(bad?" bad":" good");n.innerHTML=sp(ar,en)}
 function err(id,d){var m=M[d&&d.error]||["تعذّر الإرسال الآن. حاول لاحقًا.","Could not send right now. Try again later."];msg(id,m[0],m[1],true)}
 
@@ -32,7 +32,7 @@ mo=new MutationObserver(function(){mo.disconnect();decorate();watch()});
 api("/api/stats").then(function(d){if(d&&d.ok&&d.orders){ORD=d.orders;decorate();watch()}});
 
 /* ----- account ----- */
-var af=$("accForm"),cf=$("codeForm"),mail="";
+
 function show(v){$("accIn").hidden=v!=="in";$("accCode").hidden=v!=="code";$("accOut").hidden=v!=="out"}
 function money(n){return n?"$"+n:""}
 function loadNewsChannel(){api("/api/news/channel").then(function(d){var box=$("newsChannelBox"),link=$("newsChannelLink");if(!box||!link)return;if(d&&d.ok&&/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+\/?$/.test(String(d.channel_url||""))){link.href=d.channel_url;box.hidden=false}else{box.hidden=true;link.removeAttribute("href")}})}
@@ -58,13 +58,6 @@ if(TG&&$("tgBox")){$("tgBox").hidden=false;
    tgPoll(d.s,Date.now()+5*60*1000)})})}
 function load(){if(!tok){show("in");return}
  api("/api/me",null,true).then(function(d){if(d.ok)renderOrders(d);else{if(d.status===401){tok=null;store("")}show("in")}})}
-if(af)af.addEventListener("submit",function(e){e.preventDefault();var b=af.querySelector("button");b.disabled=true;mail=af.email.value;
- api("/api/auth/request",{email:mail,website:af.website.value}).then(function(d){b.disabled=false;
-  if(d.ok){$("codeTo").textContent=mail;show("code");$("codeIn").focus()}else err("accSt",d)})});
-if(cf)cf.addEventListener("submit",function(e){e.preventDefault();var b=cf.querySelector("button");b.disabled=true;
- api("/api/auth/verify",{email:mail,code:cf.code.value}).then(function(d){b.disabled=false;
-  if(d.ok&&d.token){tok=d.token;store(tok);cf.reset();load()}else err("codeSt",d)})});
-if($("accBack"))$("accBack").addEventListener("click",function(){show("in")});
 if($("accLogout"))$("accLogout").addEventListener("click",function(){api("/api/auth/logout",{},true);tok=null;store("");show("in")});
 load();
 })();
