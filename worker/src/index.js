@@ -62,7 +62,7 @@ export default {
       if (p === '/api/me' && m === 'GET') return reply(() => me(req, env));
       if (p === '/api/news/telegram/start' && m === 'POST') return reply(() => startNewsTelegram(req, env));
       if (p === '/api/news/telegram/poll' && m === 'POST') return reply(() => pollNewsTelegram(req, env));
-      if (p === '/api/subscribe' && m === 'POST') return reply(() => subscribeEmail(req, env));
+      if (p === '/api/subscribe' && m === 'POST') return json({ ok: false, error: 'telegram_only' }, 410, cors);
       if (p === '/api/confirm' && m === 'GET') return confirmEmail(env, url.searchParams.get('t'));
       if (p === '/api/unsubscribe' && m === 'GET') return unsubscribe(env, url.searchParams.get('t'));
       if (p.startsWith('/shop-tg/') && m === 'POST') return shopWebhook(req, env, url, ctx);
