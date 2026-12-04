@@ -10,6 +10,18 @@ async function login(ctx, email = 'a@test.com') {
   return (await r.json()).token;
 }
 
+test('public news channel link is returned only when a valid Telegram channel URL is configured', async () => {
+  const ctx = setup();
+  const absent = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await absent.json(), { ok: true, channel_url: '' });
+  ctx.env.CHANNEL_URL = 'https://t.me/hayali_news';
+  const present = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await present.json(), { ok: true, channel_url: 'https://t.me/hayali_news' });
+  ctx.env.CHANNEL_URL = 'javascript:alert(1)';
+  const unsafe = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await unsafe.json(), { ok: true, channel_url: '' });
+});
+
 test('email code login -> my purchases -> logout', async () => {
   const ctx = setup();
   await post(ctx.env, '/api/orders', { code: 'A1', items: ['y', 'n'], email: 'a@test.com', total_usd: 10, paid_at: 1700000000000 }, { headers: { 'X-Bot-Key': 'botkey' } });
