@@ -659,7 +659,7 @@ export async function shopWebhook(req,env,url,ctx) {
         // Owner account is still in support mode: say so instead of ignoring the photo silently. Nothing is forwarded or stored.
         await say(env,m.chat.id,'أنت في وضع الدعم، لذلك لم تُعالَج الصورة ولم تُرسل لأي جهة ولم تُربط بأي طلب.\nأرسل /cancel للخروج من وضع الدعم ثم أعد إرسال الصورة.');
       }
-      else if (/^\d{6}$/.test(String(m.text||'').trim())) {
+      else if (/^\d{6}$/.test(String(m.text||'').trim())) && await env.DB.prepare("SELECT nonce FROM news_telegram_codes WHERE chat_id=? AND confirmed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1").bind(String(m.chat.id),Date.now()).first() {
         const pending = await env.DB.prepare("SELECT nonce FROM news_telegram_codes WHERE chat_id=? AND confirmed_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1").bind(String(m.chat.id),Date.now()).first();
         if (pending) {
           const result = await confirmNewsTelegram(env,m.chat.id,pending.nonce,String(m.text).trim());
