@@ -1,4 +1,4 @@
-import { clean, esc, normEmail, now, randomHex, hit, visitor, botCheck, html } from './util.js';
+import { clean, esc, normEmail, now, randomHex, hit, visitor, botCheck, html, sha, safeEqual } from './util.js';
 import { sendMail, sendMany, layout } from './mail.js';
 import { tg } from './tgapi.js';
 
@@ -87,4 +87,42 @@ export async function sendAnnouncement(env, id, siteUrl, origin) {
   const rest = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE channel = 'telegram' AND confirmed = 1 AND id > ?").bind(last).first()).n;
   await env.DB.prepare('UPDATE announcements SET tg_offset = ?, status = ? WHERE id = ?').bind(last, rest ? 'sending' : 'done', id).run();
   return { emailSent, tgSent, rest };
+}
+
+/* ---------- Telegram news opt-in codes ---------- */
+export async function startNewsTelegram(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return [{ ok: false, error: 'bad_json' }, 400]; }
+  const early = botCheck(b);
+  if (early) return early;
+  const who = await visitor(req, env), hour = new Date().toISOString().slice(0, 13);
+  if (!(await hit(env, `news:tg:${who}:${hour}`, 5, 3700))) return [{ ok: false, error: 'rate_limited' }, 429];
+  const nonce = randomHex(16);
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  const expires = now() + 5 * 60 * 1000;
+  await env.DB.prepare('INSERT INTO news_telegram_codes(nonce,code_hash,expires_at,created_at) VALUES(?,?,?,?)')
+    .bind(nonce, await sha(`${code}|${nonce}`, 64), expires, now()).run();
+  const bot = String(env.SHOP_BOT_USERNAME || 'SmartZaki_Bot').replace(/^@/, '');
+  return [{ ok: true, code, nonce, expires_at: expires, url: `https://t.me/${bot}?start=news_${nonce}` }, 200];
+}
+export async function pollNewsTelegram(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return [{ ok: false, error: 'bad_json' }, 400]; }
+  const nonce = clean(b.nonce, 32);
+  if (!/^[a-f0-9]{32}$/.test(nonce)) return [{ ok: false, error: 'invalid_code' }, 400];
+  const row = await env.DB.prepare('SELECT confirmed_at,expires_at FROM news_telegram_codes WHERE nonce=?').bind(nonce).first();
+  if (!row || row.expires_at < now()) return [{ ok: false, error: 'expired' }, 400];
+  return [{ ok: true, confirmed: !!row.confirmed_at, channel_url: row.confirmed_at ? (env.CHANNEL_URL || '') : '' }, 200];
+}
+export async function confirmNewsTelegram(env, chatId, nonce, code) {
+  const row = await env.DB.prepare('SELECT code_hash,chat_id,attempts,expires_at FROM news_telegram_codes WHERE nonce=?').bind(nonce).first();
+  if (!row || row.expires_at < now() || row.attempts >= 5) return { ok: false, error: 'expired' };
+  if (row.chat_id && row.chat_id !== String(chatId)) return { ok: false, error: 'wrong_chat' };
+  if (!safeEqual(row.code_hash, await sha(`${code}|${nonce}`, 64))) {
+    await env.DB.prepare('UPDATE news_telegram_codes SET attempts=attempts+1 WHERE nonce=?').bind(nonce).run();
+    return { ok: false, error: 'invalid_code' };
+  }
+  await env.DB.prepare('UPDATE news_telegram_codes SET confirmed_at=? WHERE nonce=? AND confirmed_at IS NULL').bind(now(), nonce).run();
+  await addTelegram(env, chatId);
+  return { ok: true };
 }
