@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
-import { safeEqual } from './util.js';
+import { safeEqual, sha } from './util.js';
 import { mirrorShopOrder } from './shoplink.js';
 import { redeemCartSession } from './shopcart.js';
 import { confirmNewsTelegram, createAnnouncement, cancelAnnouncement, sendAnnouncement } from './subs.js';
@@ -654,7 +654,36 @@ export async function shopWebhook(req,env,url,ctx) {
     if(update.message) {
       const m=update.message;
       if(m.from?.id) await user(env,m.from);
-      if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
+      const loginStart = /^\/start(?:@\w+)?\s+login_([a-f0-9]{32})\s*$/.exec(String(m.text||'').trim());
+      if (loginStart) {
+        // Match the website account-login challenge handled by /api/auth/tg/poll.
+        // The deep link only binds the Telegram chat; the user must still type the
+        // one-time code displayed on the website to complete authentication.
+        const key = 'tgq:' + await sha(loginStart[1], 40);
+        const bound = await env.DB.prepare("UPDATE login_codes SET code_hash='p:' || ? || ':' || substr(code_hash,3) WHERE email=? AND expires_at>? AND code_hash LIKE 'c:%'")
+          .bind(String(m.chat.id), key, Date.now()).run();
+        await say(env, m.chat.id, bound?.meta?.changes
+          ? 'لتأكيد الدخول إلى الموقع أرسل هنا الرمز المكوّن من 6 أرقام الظاهر على الموقع. لا تشارك الرمز مع أي شخص.'
+          : 'انتهت صلاحية رابط الدخول. ارجع للموقع واضغط زر الدخول من جديد.');
+      }
+      else if (/^\d{6}$/.test(String(m.text||'').trim()) && await env.DB.prepare("SELECT 1 AS pending FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at>? LIMIT 1").bind('p:' + String(m.chat.id) + ':%', Date.now()).first()) {
+        const login = await env.DB.prepare("SELECT email,code_hash,attempts FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at>? ORDER BY sent_at DESC LIMIT 1")
+          .bind('p:' + String(m.chat.id) + ':%', Date.now()).first();
+        if (login) {
+          const code = String(m.text).trim();
+          if (login.attempts >= 5) {
+            await say(env, m.chat.id, 'تجاوزت عدد المحاولات. ابدأ طلب دخول جديد من الموقع.');
+          } else if (!safeEqual(login.code_hash.split(':')[2] || '', await sha(`${code}|${login.email}`, 16))) {
+            await env.DB.prepare('UPDATE login_codes SET attempts=attempts+1 WHERE email=?').bind(login.email).run();
+            await say(env, m.chat.id, 'الرمز غير صحيح. حاول مرة أخرى أو ابدأ طلب دخول جديد من الموقع.');
+          } else {
+            await env.DB.prepare('UPDATE login_codes SET code_hash=? WHERE email=? AND code_hash=?').bind('ok:' + String(m.chat.id), login.email, login.code_hash).run();
+            await say(env, m.chat.id, 'تم تأكيد الدخول بنجاح ✅ ارجع إلى موقع المكتبة، وسيُفتح حسابك وتظهر مشترياتك المرتبطة بهذا الحساب.');
+          }
+        }
+        else if (m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
+      }
+      else if(m.photo && (await env.DB.prepare('SELECT active_mode FROM shop_users WHERE telegram_id=?').bind(String(m.from.id)).first())?.active_mode!=='support') await receiveReceipt(env,m);
       else if(m.photo && String(m.chat.id)===String(env.SHOP_OWNER_ID||'')) {
         // Owner account is still in support mode: say so instead of ignoring the photo silently. Nothing is forwarded or stored.
         await say(env,m.chat.id,'أنت في وضع الدعم، لذلك لم تُعالَج الصورة ولم تُرسل لأي جهة ولم تُربط بأي طلب.\nأرسل /cancel للخروج من وضع الدعم ثم أعد إرسال الصورة.');

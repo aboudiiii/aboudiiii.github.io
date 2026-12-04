@@ -10,6 +10,18 @@ async function login(ctx, email = 'a@test.com') {
   return (await r.json()).token;
 }
 
+test('public news channel link is returned only when a valid Telegram channel URL is configured', async () => {
+  const ctx = setup();
+  const absent = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await absent.json(), { ok: true, channel_url: '' });
+  ctx.env.CHANNEL_URL = 'https://t.me/hayali_news';
+  const present = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await present.json(), { ok: true, channel_url: 'https://t.me/hayali_news' });
+  ctx.env.CHANNEL_URL = 'javascript:alert(1)';
+  const unsafe = await get(ctx.env, '/api/news/channel');
+  assert.deepEqual(await unsafe.json(), { ok: true, channel_url: '' });
+});
+
 test('email code login -> my purchases -> logout', async () => {
   const ctx = setup();
   await post(ctx.env, '/api/orders', { code: 'A1', items: ['y', 'n'], email: 'a@test.com', total_usd: 10, paid_at: 1700000000000 }, { headers: { 'X-Bot-Key': 'botkey' } });
@@ -61,6 +73,29 @@ test('same answer whether or not the email has orders (no account enumeration)',
   const a = await (await post(ctx.env, '/api/auth/request', { email: 'known@test.com', t: old() })).json();
   const b = await (await post(ctx.env, '/api/auth/request', { email: 'unknown@test.com', t: old() }, { ip: '8.8.8.8' })).json();
   assert.deepEqual(a, b);
+});
+
+test('Smart Zaki ShopBot webhook completes website Telegram login and loads Telegram-linked purchases', async () => {
+  const { shopEnv, installTelegram, sendText } = await import('./shop-helpers.mjs');
+  const env = shopEnv({ BOT_API_KEY: 'botkey' });
+  const tg = installTelegram();
+  await post(env, '/api/orders', { code: 'SMART-ZAKI-1', items: ['y'], telegram_id: 777, total_usd: 3.33 }, { headers: { 'X-Bot-Key': 'botkey' } });
+  const start = await post(env, '/api/auth/tg/start', { t: old() });
+  assert.equal(start.status, 200);
+  const { s, c: code } = await start.json();
+  assert.match(s, /^[a-f0-9]{32}$/);
+  assert.match(code, /^\d{6}$/);
+  await sendText(env, 777, '/start login_' + s);
+  assert.match(tg.texts().at(-1), /الرمز/);
+  assert.equal((await (await post(env, '/api/auth/tg/poll', { s })).json()).pending, true);
+  await sendText(env, 777, code);
+  assert.match(tg.texts().at(-1), /تم تأكيد الدخول/);
+  const result = await (await post(env, '/api/auth/tg/poll', { s })).json();
+  assert.equal(result.email, 'tg:777');
+  const me = await (await get(env, '/api/me', { headers: { Authorization: 'Bearer ' + result.token } })).json();
+  assert.equal(me.email, 'tg:777');
+  assert.equal(me.orders.length, 1);
+  assert.deepEqual(me.orders[0].items, ['y']);
 });
 
 test('Telegram login: start -> bot /start login_<s> -> type the on-site code -> poll gives a session', async () => {

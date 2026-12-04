@@ -60,6 +60,7 @@ export default {
       if (p === '/api/auth/tg/poll' && m === 'POST') return reply(() => tgPoll(req, env));
       if (p === '/api/auth/logout' && m === 'POST') return reply(() => logout(req, env));
       if (p === '/api/me' && m === 'GET') return reply(() => me(req, env));
+      if (p === '/api/news/channel' && m === 'GET') { const channel = String(env.CHANNEL_URL || ''); const valid = /^https:\/\/t\.me\/[A-Za-z0-9_+/-]+\/?$/.test(channel); return json({ ok: true, channel_url: valid ? channel : '' }, 200, { ...cors, 'Cache-Control': 'public, max-age=3600' }); }
       if (p === '/api/news/telegram/start' && m === 'POST') return reply(() => startNewsTelegram(req, env));
       if (p === '/api/news/telegram/poll' && m === 'POST') return reply(() => pollNewsTelegram(req, env));
       if (p === '/api/subscribe' && m === 'POST') return json({ ok: false, error: 'telegram_only' }, 410, cors);

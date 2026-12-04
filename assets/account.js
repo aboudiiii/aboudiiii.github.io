@@ -35,12 +35,13 @@ api("/api/stats").then(function(d){if(d&&d.ok&&d.orders){ORD=d.orders;decorate()
 var af=$("accForm"),cf=$("codeForm"),mail="";
 function show(v){$("accIn").hidden=v!=="in";$("accCode").hidden=v!=="code";$("accOut").hidden=v!=="out"}
 function money(n){return n?"$"+n:""}
+function loadNewsChannel(){api("/api/news/channel").then(function(d){var box=$("newsChannelBox"),link=$("newsChannelLink");if(!box||!link)return;if(d&&d.ok&&/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+\/?$/.test(String(d.channel_url||""))){link.href=d.channel_url;box.hidden=false}else{box.hidden=true;link.removeAttribute("href")}})}
 function renderOrders(d){
  if(/^tg:/.test(d.email)){$("accEmail").innerHTML=sp("حساب تيليجرام","Telegram account")}else $("accEmail").textContent=d.email;var P=window.HAYALI_NAMES||{};
  $("accList").innerHTML=d.orders.length?d.orders.map(function(o){
   var dt=o.paid_at?new Date(o.paid_at).toISOString().slice(0,10):"";
   return '<li><b dir="ltr">'+esc(o.code)+'</b> · <bdi>'+esc(dt)+'</bdi> '+esc(money(o.total))+'<br><small>'+o.items.map(function(k){return esc((P[k]&&P[k][L()])||k)}).join(" · ")+'</small></li>'}).join(""):'<li>'+sp("لا توجد مشتريات مرتبطة بهذا البريد بعد.","No purchases are linked to this email yet.")+'</li>';
- show("out")}
+ show("out");loadNewsChannel()}
 var tgTimer=null;
 function tgPoll(s,end){if(Date.now()>end){msg("tgSt","انتهت المهلة. اضغط الزر من جديد.","Timed out. Tap the button again.",true);$("tgLogin").disabled=false;return}
  api("/api/auth/tg/poll",{s:s}).then(function(d){
