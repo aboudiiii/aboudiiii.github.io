@@ -2,7 +2,10 @@ import { clean, esc, normEmail, now, randomHex, hit, visitor, botCheck, html, sh
 import { sendMail, sendMany, layout } from './mail.js';
 import { tg } from './tgapi.js';
 
-const TG_BATCH = 30, EMAIL_BATCH = 90, EMAIL_CALLS = 3;
+const TG_BATCH = 30;
+async function newsBotTelegram(env, method, payload) {
+  return fetch('https://api.telegram.org/bot' + env.SHOP_TG_TOKEN + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+}
 
 /* ---------- email subscribers (double opt-in) ---------- */
 export async function subscribeEmail(req, env) {
@@ -51,9 +54,9 @@ export async function createAnnouncement(env, text) {
   return { id, ...c };
 }
 export async function counts(env) {
-  const e = await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE channel = 'email' AND confirmed = 1").first();
+  const e = { n: 0 }; // News subscriptions are Telegram-only; legacy email rows are intentionally ignored.
   const t = await env.DB.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE channel = 'telegram' AND confirmed = 1").first();
-  return { email: e.n, telegram: t.n };
+  return { email: 0, telegram: t.n };
 }
 export async function cancelAnnouncement(env, id) {
   await env.DB.prepare("UPDATE announcements SET status = 'cancelled' WHERE id = ? AND status = 'draft'").bind(id).run();
@@ -63,23 +66,13 @@ export async function sendAnnouncement(env, id, siteUrl, origin) {
   const a = await env.DB.prepare('SELECT id, body, status, emailed, tg_offset FROM announcements WHERE id = ?').bind(id).first();
   if (!a || a.status === 'cancelled' || a.status === 'done') return { error: 'unavailable' };
   await env.DB.prepare("UPDATE announcements SET status = 'sending' WHERE id = ?").bind(id).run();
-  let emailSent = 0, tgSent = 0;
-  if (!a.emailed) {
-    const subs = (await env.DB.prepare("SELECT address, token FROM subscribers WHERE channel = 'email' AND confirmed = 1").all()).results;
-    for (let i = 0, calls = 0; i < subs.length && calls < EMAIL_CALLS; i += EMAIL_BATCH, calls++) {
-      const chunk = subs.slice(i, i + EMAIL_BATCH);
-      const ok = await sendMany(env, {
-        subject: 'جديد في مكتبة الحيالي الرقمية',
-        versions: chunk.map((s) => ({ to: s.address, html: layout(`<p>${esc(a.body).replace(/\n/g, '<br>')}</p><p><a href="${siteUrl}">${siteUrl.replace('https://', '')}</a></p><hr><p style="font-size:13px;color:#667"><a href="${env.WORKER_URL || origin}/api/unsubscribe?t=${s.token}">إلغاء الاشتراك · Unsubscribe</a></p>`) })),
-      });
-      if (ok) emailSent += chunk.length;
-    }
-    await env.DB.prepare('UPDATE announcements SET emailed = 1 WHERE id = ?').bind(id).run();
-  }
+  // News delivery is Telegram-only. Legacy email subscribers are not contacted.
+  const emailSent = 0;
+  let tgSent = 0;
   const tgSubs = (await env.DB.prepare("SELECT id, address FROM subscribers WHERE channel = 'telegram' AND confirmed = 1 AND id > ? ORDER BY id LIMIT ?").bind(a.tg_offset, TG_BATCH).all()).results;
   let last = a.tg_offset;
   for (const s of tgSubs) {
-    const r = await tg(env, 'sendMessage', { chat_id: s.address, text: a.body });
+    const r = await newsBotTelegram(env, 'sendMessage', { chat_id: s.address, text: a.body });
     if (r.ok) tgSent++;
     else if (r.status === 403) await removeTelegram(env, s.address); // user blocked the bot
     last = s.id;
