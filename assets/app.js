@@ -201,8 +201,8 @@ function renderList(){
 }
 function dealHtml(k){
  var x=P[k];
- if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">$9</bdi> بدل <bdi dir=\"ltr\">$11</bdi>","Both books <bdi>$8.48</bdi> instead of <bdi>$9.48</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
- if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">$10</bdi> بدل <bdi dir=\"ltr\">$12</bdi>","All four packs <bdi>$9.71</bdi> instead of <bdi>$10.96</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
+ if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">$8.48</bdi> بدل <bdi dir=\"ltr\">$9.48</bdi>","Both books <bdi>$8.48</bdi> instead of <bdi>$9.48</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
+ if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">$9.71</bdi> بدل <bdi dir=\"ltr\">$10.96</bdi>","All four packs <bdi>$9.71</bdi> instead of <bdi>$10.96</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
  return "";
 }
 function renderDetail(anim){
