@@ -700,12 +700,12 @@ export async function shopWebhook(req,env,url,ctx) {
         } else await home(env,m.chat.id);
       }
       
-      else if (String(m.chat.id)===String(env.SHOP_OWNER_ID||'') && /^\\/announce\\b/.test(m.text||'')) {
-        const body=String(m.text).replace(/^\\/announce(@\\w+)?\\s*/,'').trim();
+      else if (String(m.chat.id)===String(env.SHOP_OWNER_ID||'') && /^\/announce\b/.test(m.text||'')) {
+        const body=String(m.text).replace(/^\/announce(@\w+)?\s*/,'').trim();
         if(body.length<5) await say(env,m.chat.id,'اكتب نص الإعلان بعد الأمر. مثال: /announce صدر كتاب جديد');
         else {
           const a=await createAnnouncement(env,body);
-          await say(env,m.chat.id,`📣 معاينة الإعلان\\n\\n${esc(body)}\\n\\nسيصل إلى ${a.telegram} مشترك تيليجرام.`,kb([[{text:'📣 إرسال للمشتركين',callback_data:'s:news_send:'+a.id},{text:'❌ إلغاء',callback_data:'s:news_cancel:'+a.id}]]));
+          await say(env,m.chat.id,`📣 معاينة الإعلان\n\n${esc(body)}\n\nسيصل إلى ${a.telegram} مشترك تيليجرام.`,kb([[{text:'📣 إرسال للمشتركين',callback_data:'s:news_send:'+a.id},{text:'❌ إلغاء',callback_data:'s:news_cancel:'+a.id}]]));
         }
       }
       else if(m.text==='/cancel') {
