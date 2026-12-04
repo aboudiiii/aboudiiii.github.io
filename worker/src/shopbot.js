@@ -674,7 +674,7 @@ export async function shopWebhook(req,env,url,ctx) {
           const bound=await env.DB.prepare("UPDATE news_telegram_codes SET chat_id=? WHERE nonce=? AND expires_at>? AND confirmed_at IS NULL AND (chat_id IS NULL OR chat_id=?)").bind(String(m.chat.id),newsMatch[1],Date.now(),String(m.chat.id)).run();
           if (bound.meta?.changes) await say(env,m.chat.id,'لتأكيد اشتراك أخبار المكتبة، أرسل رمز التحقق المكوّن من 6 أرقام الظاهر على الموقع. لا تشارك الرمز مع أي شخص.');
           else await say(env,m.chat.id,'رابط الاشتراك منتهي أو مستخدم. ارجع للموقع واطلب رمزاً جديداً.');
-          return;
+          return new Response('ok');
         }
         const match=payload.match(/^ref_(\d{5,20})$/);
         const cartMatch=payload.match(/^cart_([a-f0-9]{48})$/);
