@@ -99,8 +99,8 @@ function calc(){
  var sum=Math.round(sel.reduce(function(a,k){return a+P[k].p},0)*100)/100, total=sum, deal="";
  var books=sel.indexOf("i")>-1&&sel.indexOf("k")>-1;
  var packs=["m","a","f","s"].every(function(k){return sel.indexOf(k)>-1});
- if(books){total-=2;deal+=(L()==="ar"?"خصم الدفترين":"Two-books deal")}
- if(packs){total-=2;deal+=(deal?" + ":"")+(L()==="ar"?"خصم الحزم الأربع":"Four-packs deal")}
+ if(books){total-=1;deal+=(L()==="ar"?"خصم الدفترين":"Two-books deal")}
+ if(packs){total-=1.25;deal+=(deal?" + ":"")+(L()==="ar"?"خصم الحزم الأربع":"Four-packs deal")}
  total=Math.round(total*100)/100; return {sel:sel,total:total,saved:Math.round((sum-total)*100)/100,deal:deal};
 }
 function text(c){
@@ -200,8 +200,8 @@ function renderList(){
 }
 function dealHtml(k){
  var x=P[k];
- if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">$9</bdi> بدل <bdi dir=\"ltr\">$11</bdi>","Both books <bdi>$9</bdi> instead of <bdi>$11</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
- if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">$10</bdi> بدل <bdi dir=\"ltr\">$12</bdi>","All four packs <bdi>$10</bdi> instead of <bdi>$12</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
+ if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">$9</bdi> بدل <bdi dir=\"ltr\">$11</bdi>","Both books <bdi>$8.48</bdi> instead of <bdi>$9.48</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
+ if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">$10</bdi> بدل <bdi dir=\"ltr\">$12</bdi>","All four packs <bdi>$9.71</bdi> instead of <bdi>$10.96</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
  return "";
 }
 function renderDetail(anim){
