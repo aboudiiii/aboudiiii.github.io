@@ -14,11 +14,11 @@ var P={
     d_ar:"كتاب شرح مفصّل لتعلّم C++ للمبتدئين بلهجة بسيطة: تثبيت وأول برنامج، ثم الأساسيات خطوة خطوة بأمثلة وتمارين. نسخة PDF بحجم A4 للقراءة على الجوال والحاسوب أو الطباعة.",d_en:"A detailed book for beginners to learn C++ in a simple, friendly style: setup and your first program, then the fundamentals step by step with examples and exercises. An A4 PDF for phone, computer or print.",
     inc_ar:["٩٣ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["93 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  r:{p:2.49,img:"mirrors_cover",ar:"المرايا الثلاث (رواية، ١٦ فصلاً)",en:"The Three Mirrors (novel, 16 chapters)",
-    d_ar:"رواية نفسية غامضة: رهام مرمّمة مرايا ترث بيتًا مغلقًا بشرط غريب: أربعون يومًا لترميم ثلاث مرايا، وكل مرآة تكشف طبقة من ماضٍ دُفن. نسخة PDF بحجم كتاب للقراءة على الجوال أو الطباعة.",d_en:"A psychological mystery: Riham, a mirror restorer, inherits a sealed house on one strange condition: forty days to restore three mirrors, each revealing a layer of a buried past. A book-size PDF for reading on your phone or printing.",
-    inc_ar:["١٦ فصلاً (١٠٩ صفحات)","غلاف ملوّن وفهرس للفصول","ملف واحد بحجم كتاب A5 يناسب الجوال والطباعة","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (109 pages)","Color cover and a chapter index","One book-size A5 file for phone or print","Free sample: the first two chapters"]},
+    d_ar:"رواية نفسية غامضة: رهام مرمّمة مرايا ترث بيتًا مغلقًا بشرط غريب: أربعون يومًا لترميم ثلاث مرايا، وكل مرآة تكشف طبقة من ماضٍ دُفن. تُقرأ مباشرة داخل قارئ تيليجرام المحمي بعد تأكيد الشراء، دون تسليم ملف الرواية.",d_en:"A psychological mystery: Riham, a mirror restorer, inherits a sealed house on one strange condition: forty days to restore three mirrors, each revealing a layer of a buried past. Read directly in the protected Telegram reader after purchase; no novel file is delivered.",
+    inc_ar:["١٦ فصلاً (١٠٩ صفحات)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل قارئ تيليجرام المحمي دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (109 pages)","Color cover and a chapter index","Read directly in the protected Telegram reader; no novel file is delivered","Free sample: the first two chapters"]},
  n:{p:2.49,img:"novel_cover",ar:"مدينة الأصداء (رواية، ١٦ فصلاً)",en:"Echo City (novel, 16 chapters)",
-    d_ar:"رواية خيالية: سدرة منظّفة أصداء تنصت إلى جدران مدينة رنين وتكتشف سرّ أمها. نسخة PDF بحجم كتاب للقراءة على الجوال أو الطباعة.",d_en:"A fantasy novel: Sidra, an echo cleaner, listens to the walls of the city of Rannin and uncovers her mother's secret. A book-size PDF for reading on your phone or printing.",
-    inc_ar:["١٦ فصلاً (حوالي ١٢٠ صفحة)","غلاف ملوّن وفهرس للفصول","ملف واحد بحجم كتاب A5 يناسب الجوال والطباعة","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (about 120 pages)","Color cover and a chapter index","One book-size A5 file for phone or print","Free sample: the first two chapters"]},
+    d_ar:"رواية خيالية: سدرة منظّفة أصداء تنصت إلى جدران مدينة رنين وتكتشف سرّ أمها. تُقرأ مباشرة داخل قارئ تيليجرام المحمي بعد تأكيد الشراء، دون تسليم ملف الرواية.",d_en:"A fantasy novel: Sidra, an echo cleaner, listens to the walls of the city of Rannin and uncovers her mother's secret. Read directly in the protected Telegram reader after purchase; no novel file is delivered.",
+    inc_ar:["١٦ فصلاً (حوالي ١٢٠ صفحة)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل قارئ تيليجرام المحمي دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (about 120 pages)","Color cover and a chapter index","Read directly in the protected Telegram reader; no novel file is delivered","Free sample: the first two chapters"]},
  i:{p:5.99,img:"i_cover",ar:"الزخارف الإسلامية (٤٠ تصميماً)",en:"Islamic Patterns (40 designs)"},
  k:{p:3.49,img:"k_cover",ar:"ألوان الطبيعة للأطفال (٢٠ مشهداً)",en:"Nature Coloring Book for Kids (20 scenes)"},
  m:{p:2.49,img:"mandala_cover",ar:"مندالا هندسية (١٠)",en:"Geometric Mandalas (10)",
@@ -104,11 +104,12 @@ function calc(){
  total=Math.round(total*100)/100; return {sel:sel,total:total,saved:Math.round((sum-total)*100)/100,deal:deal};
 }
 function text(c){
- var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nryjvx".indexOf(k)>-1}), szAr=onlyN?"":"\nالحجم: "+sizeVal(), szEn=onlyN?"":"\nSize: "+sizeVal(), lines=c.sel.map(function(k){return "- "+P[k][l]+" ("+P[k].p+" USD)"}).join("\n");
- if(!c.sel.length) lines=l==="ar"?"(اختر دفتراً من القائمة)":"(pick a book from the list)";
+ var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nryjvx".indexOf(k)>-1}), szAr=onlyN?"":"\\nالحجم: "+sizeVal(), szEn=onlyN?"":"\\nSize: "+sizeVal();
+ var lines=c.sel.map(function(k){var label=P[k][l];return "- "+label+" ("+P[k].p+" USD)"+("nr".indexOf(k)>-1?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\\n");
+ if(!c.sel.length) lines=l==="ar"?"(اختر منتجاً من القائمة)":"(pick a product from the list)";
  return l==="ar"
-  ?"السلام عليكم، أريد شراء نسخ PDF إلكترونية:\n"+lines+szAr+"\nالمجموع: "+c.total+" USD\nأعلم أنها ملفات رقمية فقط بدون طباعة أو شحن."
-  :"Hello, I'd like to buy these PDF copies:\n"+lines+szEn+"\nTotal: "+c.total+" USD\nI understand these are digital files only, with no printing or shipping.";
+  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\\n"+lines+szAr+"\\nالمجموع: "+c.total+" USD\\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
+  :"Hello, I'd like to buy these digital products:\\n"+lines+szEn+"\\nTotal: "+c.total+" USD\\nNovels are read directly in the Telegram reader; other products are delivered digitally as described.";
 }
 function refresh(){
  saveCart();
