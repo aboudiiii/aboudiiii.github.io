@@ -21,7 +21,7 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 16);
+  assert.equal(files.length, 17);
   assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
@@ -118,7 +118,7 @@ test('order flow: cart -> checkout -> pending order with server-computed totals;
   const env = shopEnv();
   await buy(env, U, 'i', 'Letter');
   const o = order(env, 1);
-  assert.deepEqual([o.status, o.telegram_id, o.subtotal_usd_cents, o.discount_usd_cents, o.total_usd_cents, o.paper_size], ['pending', String(U), 700, 0, 700, 'Letter']);
+  assert.deepEqual([o.status, o.telegram_id, o.subtotal_usd_cents, o.discount_usd_cents, o.total_usd_cents, o.paper_size], ['pending', String(U), 599, 0, 599, 'Letter']);
   assert.equal(one(env, 'SELECT selected_items s FROM shop_users WHERE telegram_id=?', String(U)).s, '[]');
   assert.equal(rows(env, 'SELECT * FROM shop_order_items WHERE order_id=1').length, 1);
   const texts = tg.texts();
@@ -144,7 +144,7 @@ test('country pricing multiplier is applied server-side', async () => {
   const env = shopEnv();
   await press(env, U, 's:setcountry:SA'); // 1.4
   await buy(env, U, 'i');
-  assert.equal(order(env, 1).total_usd_cents, 980);
+  assert.equal(order(env, 1).total_usd_cents, 839);
 });
 
 
@@ -167,7 +167,7 @@ test('country pricing multiplier is applied server-side', async () => {
   assert.ok(('cart_'+payload.token).length<=64,'Telegram start payload stays within its 64-character limit');
   await press(env,U,'s:checkout');
   assert.equal(order(env,1).paper_size,'Letter','checkout uses the website-selected size without asking again');
-  assert.equal(order(env,1).total_usd_cents,900,'two-book automatic discount is server-computed');
+  assert.equal(order(env,1).total_usd_cents,848,'two-book automatic discount is server-computed');
   await sendText(env,U,'/start cart_'+payload.token);
   assert.equal(one(env,'SELECT COUNT(*) n FROM shop_orders').n,1,'replay cannot create another order');
  });
@@ -180,7 +180,7 @@ test('legacy single-product channel deep links still open a prefilled cart', asy
   assert.equal(one(env,'SELECT web_cart_size FROM shop_users WHERE telegram_id=?',String(U)).web_cart_size,'Letter');
   await press(env,U,'s:checkout');
   assert.equal(order(env,1).paper_size,'Letter');
-  assert.equal(order(env,1).total_usd_cents,700);
+  assert.equal(order(env,1).total_usd_cents,599);
 });
 
 test('website cart endpoint rejects unknown origins, malformed carts, inactive products, and expired/replayed tokens', async () => {
@@ -219,12 +219,12 @@ test('public shop config serves the central FX rate separately from country pric
   await press(env,U,'s:toggle:i'); await press(env,U,'s:toggle:k');
   await press(env,U,'s:toggle:m'); await press(env,U,'s:toggle:a'); await press(env,U,'s:toggle:f'); await press(env,U,'s:toggle:s');
   await press(env,U,'s:checkout'); await press(env,U,'s:size:A4');
-  assert.deepEqual([order(env,1).subtotal_usd_cents,order(env,1).discount_usd_cents,order(env,1).total_usd_cents],[2400,400,2000]);
+  assert.deepEqual([order(env,1).subtotal_usd_cents,order(env,1).discount_usd_cents,order(env,1).total_usd_cents],[2044,225,1819]);
   await ownerCoupon(env,'STACK10',10,10);
   await press(env,V,'s:toggle:i'); await press(env,V,'s:toggle:k');
   await useCoupon(env,V,'STACK10');
   await press(env,V,'s:size:A4');
-  assert.deepEqual([order(env,2).subtotal_usd_cents,order(env,2).discount_usd_cents,order(env,2).total_usd_cents],[1100,290,810]);
+  assert.deepEqual([order(env,2).subtotal_usd_cents,order(env,2).discount_usd_cents,order(env,2).total_usd_cents],[948,185,763]);
  });
 
 // ---------------------------------------------------------------- coupons
@@ -235,7 +235,7 @@ test('coupon: discount applied, use reserved at creation, released exactly once 
   await useCoupon(env, U, 'save10'); await buy(env, U);
   await useCoupon(env, V, 'SAVE10'); await buy(env, V);
   const o = order(env, 1);
-  assert.deepEqual([o.discount_usd_cents, o.total_usd_cents, o.coupon_code], [70, 630, 'SAVE10']);
+  assert.deepEqual([o.discount_usd_cents, o.total_usd_cents, o.coupon_code], [60, 539, 'SAVE10']);
   assert.equal(coupon(env, 'SAVE10').used_count, 2);
   assert.equal(one(env, 'SELECT coupon_code c FROM shop_users WHERE telegram_id=?', String(U)).c, null, 'coupon consumed from the user');
   await press(env, U, 's:cancelorder:1'); await press(env, U, 's:cancelorder:1');
@@ -252,7 +252,7 @@ test('coupon: exhausted / expired / inactive coupons give no discount and never 
   env.DB.db.prepare("UPDATE shop_users SET coupon_code='ONCE' WHERE telegram_id=?").run(String(V)); // stale code held by a user
   await seedUser(env, V); env.DB.db.prepare("UPDATE shop_users SET coupon_code='ONCE' WHERE telegram_id=?").run(String(V));
   await buy(env, V);
-  assert.equal(order(env, 1).discount_usd_cents, 140);
+  assert.equal(order(env, 1).discount_usd_cents, 120);
   assert.equal(order(env, 2).discount_usd_cents, 0, 'no discount once exhausted');
   assert.equal(coupon(env, 'ONCE').used_count, 1);
   await sendText(env, Number(OWNER), '/coupon BAD 95 10');
@@ -779,7 +779,7 @@ test('production checkout (STAGING absent / "false"): real payment instructions,
     assert.equal(order(env, 1).status, 'pending', c.name);
     const notice = tg.texts().find((t) => t.includes('#1') && t.includes('تم تسجيل طلبك بنجاح'));
     assert.ok(notice, c.name + ': checkout notice sent');
-    assert.ok(notice.split('\n').includes('\u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u0637\u0644\u0648\u0628: <b>$7.00 \u00b7 10,500 IQD</b>'), c.name + ': exact amount line (label, bold, USD with two decimals, then IQD at the central 1500 rate) -> ' + notice);
+    assert.ok(notice.split('\n').includes('\u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u0637\u0644\u0648\u0628: <b>$5.99 \u00b7 9,000 IQD</b>'), c.name + ': exact amount line (label, bold, USD with two decimals, then IQD at the central 1500 rate) -> ' + notice);
     assert.ok(notice.includes(c.instructions), c.name + ': instructions present and escaped -> ' + notice);
     assert.ok(notice.includes('أرسل صورة الإيصال'), c.name + ': receipt instruction shown');
     assert.equal(notice.includes('<b>123'), false, c.name + ': raw HTML from the instructions is not passed through');
@@ -909,10 +909,10 @@ test('bot dual currency reads usd_iqd_rate from shop_settings and keeps the coun
   await press(env, U, 's:toggle:i');
   await press(env, U, 's:cart');
   const total = (n) => tg.texts().filter((x) => x.includes('\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a')).at(-1);
-  assert.ok(total().includes('<b>$7.00 \u00b7 10,250 IQD</b>'), total());
+  assert.ok(total().includes('<b>$5.99 \u00b7 8,750 IQD</b>'), total());
   env.DB.db.prepare("UPDATE shop_users SET country='SA' WHERE telegram_id=?").run(String(U));
   await press(env, U, 's:cart');
-  assert.ok(total().includes('<b>$9.80 \u00b7 14,250 IQD</b>'), total());
+  assert.ok(total().includes('<b>$8.39 \u00b7 12,250 IQD</b>'), total());
 });
 
 // ---------------------------------------------------------------- order notification outbox (migration 0013)
@@ -972,7 +972,7 @@ test('outbox: Telegram failure never fails the order, the cart is cleared, the f
   await press(env, U, 's:toggle:i'); await press(env, U, 's:checkout');
   const r = await press(env, U, 's:size:A4');
   assert.equal(r.status, 200, 'the webhook is not reported as failed');
-  assert.deepEqual([order(env, 1).status, order(env, 1).total_usd_cents], ['pending', 700]);
+  assert.deepEqual([order(env, 1).status, order(env, 1).total_usd_cents], ['pending', 599]);
   assert.equal(userRow(env).s, '[]', 'the cart was consumed by the committed order, not returned');
   let n = notice(env);
   assert.deepEqual([n.status, n.attempts, n.telegram_message_id], ['failed', 1, null]);
