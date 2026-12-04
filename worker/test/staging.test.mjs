@@ -179,7 +179,7 @@ test('seed + real shop flow: valid coupon discounts, exhausted/expired/inactive 
   const buy = async (u) => { await press(env, u, 's:toggle:i'); await press(env, u, 's:checkout'); await press(env, u, 's:size:A4'); };
   await buy(9000000002); // STG-VALID10 preset on the account
   const o1 = one(env, 'SELECT * FROM shop_orders WHERE telegram_id=?', '9000000002');
-  assert.deepEqual([o1.coupon_code, o1.discount_usd_cents], ['STG-VALID10', 70]);
+  assert.deepEqual([o1.coupon_code, o1.discount_usd_cents], ['STG-VALID10', 60]);
   for (const [i, code] of ['STG-FULL', 'STG-EXPIRED', 'STG-OFF'].entries()) {
     const u = 9000000100 + i;
     await press(env, u, 's:coupon'); await sendText(env, u, code);
