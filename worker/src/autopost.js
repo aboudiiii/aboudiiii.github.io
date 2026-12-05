@@ -39,7 +39,7 @@ export function buildCaption(p) {
   if (desc.length > 420) desc = desc.slice(0, 417).trimEnd() + '…';
   const parts = [`${emoji} <b>${esc(p.name)}</b>`];
   if (desc) parts.push(esc(desc));
-  parts.push('✅ ملف رقمي يصلك مباشرة على تيليجرام بعد الطلب', `${BASE_TAGS} ${tags}`);
+  parts.push('🛒 للطلب ومعرفة طريقة الوصول إلى المنتج، أكمل طلبك عبر تيليجرام بعد تأكيد الدفع.', `${BASE_TAGS} ${tags}`);
   return parts.join('\n\n');
 }
 
