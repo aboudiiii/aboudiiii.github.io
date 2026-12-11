@@ -76,7 +76,7 @@ test('spawn errors, signals, non-zero exits and a missing wrangler give a clear 
 
 test('R2 verifier: objects that cannot be read (spawn failure) count as MISSING, so 0010 stays blocked', async () => {
   const res = await verifyAll({ concurrency: 8, bin: { cmd: join(tmpdir(), 'no-such-binary-xyz'), args: [], shell: false }, log() {} });
-  assert.equal(res.length, 534);
+  assert.equal(res.length, 536);
   assert.ok(res.every((r) => r.status === 'MISSING'));
 });
 
