@@ -198,9 +198,9 @@ test('seed + real shop flow: valid coupon discounts, exhausted/expired/inactive 
 });
 
 // ------------------------------------------------------------------ synthetic assets
-test('synthetic assets: one valid stand-in for every one of the 534 expected objects (same keys as production)', async () => {
+test('synthetic assets: one valid stand-in for every one of the 536 expected objects (same keys as production)', async () => {
   const objects = expectedObjects();
-  assert.equal(objects.length, 534);
+  assert.equal(objects.length, 536);
   let bytes = 0;
   for (const o of objects) {
     const b = await buildAsset(o);
@@ -220,10 +220,10 @@ test('staging assets tool: dry run uploads nothing; --execute uploads only to th
   const run = (args) => { calls.push(args); return { code: 0, out: '' }; };
   const logs = [];
   const dry = await assetsMain(['--upload'], { run, tomlText: TOML, log: (m) => logs.push(m) });
-  assert.deepEqual([dry.uploaded, dry.planned, calls.length], [0, 534, 0]);
+  assert.deepEqual([dry.uploaded, dry.planned, calls.length], [0, 536, 0]);
   const real = await assetsMain(['--upload', '--execute'], { run, tomlText: TOML, log() {} });
-  assert.equal(real.uploaded, 534);
-  assert.equal(calls.length, 534);
+  assert.equal(real.uploaded, 536);
+  assert.equal(calls.length, 536);
   for (const a of calls) { assert.deepEqual(a.slice(0, 3), ['r2', 'object', 'put']); assert.ok(a[3].startsWith('hayali-shop-files-staging/'), a[3]); assert.ok(a.includes('--remote')); assert.ok(!a.some((x) => x === PROD_BUCKET || x.startsWith(PROD_BUCKET + '/'))); }
   // a configuration that points the staging bucket at production aborts before any call
   calls.length = 0;
@@ -243,9 +243,9 @@ test('R2 verifier accepts a bucket parameter and uses exactly that bucket (stagi
   process.env.REC = rec;
   try {
     const res = await verifyAll({ concurrency: 8, bucket: 'hayali-shop-files-staging', bin: { cmd: process.execPath, args: ['-e', script, '--'], shell: false }, log() {} });
-    assert.equal(res.length, 534);
+    assert.equal(res.length, 536);
     const used = readFileSync(rec, 'utf8').trim().split('\n');
-    assert.equal(used.length, 534);
+    assert.equal(used.length, 536);
     assert.ok(used.every((l) => l.includes('hayali-shop-files-staging/')), 'only the staging bucket was read');
     assert.ok(!used.some((l) => new RegExp(PROD_BUCKET + '/').test(l)));
   } finally { delete process.env.REC; }

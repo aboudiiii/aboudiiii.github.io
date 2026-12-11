@@ -35,6 +35,9 @@ var P={
  c:{p:3.49,img:"cv_cover",ar:"قوالب السيرة الذاتية (٨ قوالب Word)",en:"Editable CV Templates (8 Word designs)",
     d_ar:"أربعة تصاميم بالعربية وأربعة بالإنجليزية. ملف Word قابل للتعديل (وليس PDF).",d_en:"Four designs in English and four in Arabic. Editable Word file (not a PDF).",
     inc_ar:["ثمانية قوالب: أربعة تصاميم (كلاسيكي، عصري بشريط جانبي، بسيط، ترويسة ذهبية)", "كل تصميم بنسخة عربية (من اليمين لليسار) وأخرى إنجليزية", "صفحة تعليمات قصيرة لاستخدام القوالب", "ملف Word واحد بحجم A4 وآخر بحجم Letter"],inc_en:["Eight templates: four designs (Classic, Modern with a sidebar, Minimal, Gold header)", "Every design in Arabic (right to left) and in English", "A short instruction page", "One Word file in A4 and another in US Letter"]},
+ g:{p:4.99,img:"cinemotion_cover",ar:"CINEMOTION Pro – قالب PowerPoint سينمائي (نسخة مبكرة)",en:"CINEMOTION Pro – Cinematic PowerPoint Template (Early Access)",
+    d_ar:"قالب عروض PowerPoint بطابع سينمائي، بنسختين داكنة وفاتحة وست تصاميم جاهزة. ملف PowerPoint قابل للتعديل (وليس PDF).",d_en:"A cinematic PowerPoint template in dark and light versions with six ready layouts. Editable PowerPoint file (not a PDF).",
+    inc_ar:["نسختان: Midnight Dark (داكنة) وPure White (فاتحة)", "ست تصاميم في كل نسخة: غلاف، فاصل أقسام، فهرس، محتوى مع صورة، أرقام وإحصائيات، ختام", "انتقال Fade ناعم بين الشرائح", "خط Arial يفتح صحيحاً على أي جهاز دون تنزيل خطوط، ومقاس 16:9", "يعمل على PowerPoint 2016 أو أحدث، أو Microsoft 365. الصور غير مرفقة"],inc_en:["Two versions: Midnight Dark and Pure White", "Six layouts in each: title, section divider, agenda, content with image, key numbers, closing", "Smooth fade transitions between slides", "Arial font that opens correctly on any computer with no font downloads, 16:9", "Works in PowerPoint 2016 or later, or Microsoft 365. Photos are not included"]},
  e:{p:3.49,img:"learn_cover",ar:"كتاب التعلّم الممتع للأطفال (٤٤ صفحة)",en:"Fun Learning Book for Kids (44 pages)",
     d_ar:"الحروف العربية الثمانية والعشرون، الأعداد، الأشكال، وتتبّع الخطوط وشهادة إنجاز.",d_en:"All 28 Arabic letters, numbers, shapes, line tracing and a certificate.",
     inc_ar:["الحروف العربية الثمانية والعشرون، لكل حرف صفحة: أشكاله الأربعة، تتبّع الخط، وكلمة مع صورتها", "الأعداد من ١ إلى ١٠ مع العدّ والكتابة", "ثمانية أشكال هندسية للتتبّع والرسم", "صفحتان لخطوط التحضير للكتابة", "لوّن حسب الاسم، وعدّ واكتب (صفحتان)", "شهادة إنجاز وصفحة تعليمات للأهل"],inc_en:["All 28 Arabic letters, one page each: four forms, line tracing and an example word with a picture", "Numbers 1 to 10 with counting and writing", "Eight geometric shapes to trace and draw", "Two pre-writing line pages", "Color by name, and count and write (two pages)", "A certificate and a short guide for parents"]},
@@ -58,6 +61,7 @@ var X={
  r:{cat:["novel"],tag_ar:"رواية",tag_en:"Novel"},
  p:{cat:["study"],tag_ar:"دراسة",tag_en:"Study"},
  c:{cat:["work"],tag_ar:"عمل",tag_en:"Work"},
+ g:{cat:["work"],tag_ar:"قالب عروض",tag_en:"Presentation template"},
  e:{cat:["kids"],tag_ar:"للأطفال",tag_en:"Kids"},
  t:{cat:["faith"],tag_ar:"إيمان وعادات",tag_en:"Faith and habits"},
  y:{cat:["code"],tag_ar:"برمجة",tag_en:"Code",th:["y1","y2","y3"],big:["big_y1","big_y2","big_y3"]},
@@ -74,7 +78,7 @@ function L(){return root.getAttribute("data-lang")==="en"?"en":"ar"}
 function sp(a,e){return '<span data-l="ar">'+a+'</span><span data-l="en">'+e+'</span>'}
 var h="";
 var list=document.getElementById("items"); h="";
-["n","r","i","k","m","a","f","s","p","c","e","t","y","j","v","x"].forEach(function(k){
+["n","r","i","k","m","a","f","s","p","c","g","e","t","y","j","v","x"].forEach(function(k){
  h+='<label class="item"><input type="checkbox" value="'+k+'" id="c_'+k+'"><img alt="" loading="lazy" src="assets/'+P[k].img+'.jpg?v=4"><span class="n" data-name="'+k+'"></span><span class="p">$'+P[k].p+'</span></label>'});
 list.innerHTML=h;
 var boxes=[].slice.call(list.querySelectorAll("input")), msg=document.getElementById("msg"),
@@ -174,8 +178,8 @@ function setLang(l){
 document.getElementById("lang").addEventListener("click",function(){setLang(L()==="ar"?"en":"ar")});
 
 /* ---------- collection explorer ---------- */
-var SLUG={"n": "echo-city-novel", "r": "three-mirrors-novel", "i": "islamic-patterns-coloring-book", "k": "nature-colors-kids-coloring-book", "m": "geometric-mandala-coloring-book", "a": "mosques-islamic-architecture-coloring-book", "f": "floral-patterns-coloring-book", "s": "geometric-stars-tiles-coloring-book", "p": "study-and-exam-planner", "c": "cv-templates-word", "e": "kids-fun-learning-book", "t": "prayer-and-habit-tracker", "y": "learn-python-arabic-book", "j": "learn-java-arabic-book", "v": "learn-javascript-arabic-book", "x": "learn-cpp-arabic-book"};
-var ORDER=["n","r","i","k","m","a","f","s","p","c","e","t","y","j","v","x"], CATS=[["all","الكل","All"],["novel","رواية","Novel"],["color","كتب تلوين","Coloring"],["kids","للأطفال","Kids"],["study","دراسة","Study"],["work","عمل","Work"],["faith","إيمان","Faith"],["code","برمجة","Code"],["saved","♥ المحفوظة","♥ Saved"]];
+var SLUG={"n": "echo-city-novel", "r": "three-mirrors-novel", "i": "islamic-patterns-coloring-book", "k": "nature-colors-kids-coloring-book", "m": "geometric-mandala-coloring-book", "a": "mosques-islamic-architecture-coloring-book", "f": "floral-patterns-coloring-book", "s": "geometric-stars-tiles-coloring-book", "p": "study-and-exam-planner", "c": "cv-templates-word", "g": "cinemotion-powerpoint-template", "e": "kids-fun-learning-book", "t": "prayer-and-habit-tracker", "y": "learn-python-arabic-book", "j": "learn-java-arabic-book", "v": "learn-javascript-arabic-book", "x": "learn-cpp-arabic-book"};
+var ORDER=["n","r","i","k","m","a","f","s","p","c","g","e","t","y","j","v","x"], CATS=[["all","الكل","All"],["novel","رواية","Novel"],["color","كتب تلوين","Coloring"],["kids","للأطفال","Kids"],["study","دراسة","Study"],["work","عمل","Work"],["faith","إيمان","Faith"],["code","برمجة","Code"],["saved","♥ المحفوظة","♥ Saved"]];
 var curK="p", curCat="all", curQ="", RV=[], RT=[], CM=[], SAVED=[];
 try{var _s=JSON.parse(localStorage.getItem("saved")||"[]");if(Array.isArray(_s))SAVED=_s.filter(function(k){return typeof k==="string"&&P[k]})}catch(e){}
 function persistSaved(){try{localStorage.setItem("saved",JSON.stringify(SAVED))}catch(e){}}

@@ -21,11 +21,11 @@ async function useCoupon(env, user, code) { await press(env, user, 's:coupon'); 
 test('all migrations apply in order on a fresh database; 0011 can be re-run; catalog is as expected', () => {
   const env = shopEnv();
   const files = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 17);
-  assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 16);
+  assert.equal(files.length, 18);
+  assert.equal(one(env, 'SELECT COUNT(*) n FROM shop_products').n, 17);
   const readers = rows(env, "SELECT product_key,reader_page_count FROM shop_products WHERE content_type='reader' ORDER BY product_key");
   assert.deepEqual(readers.map((r) => [r.product_key, r.reader_page_count]), [['j', 62], ['n', 124], ['r', 109], ['v', 47], ['x', 93], ['y', 53]]);
-  assert.equal(one(env, "SELECT COUNT(*) n FROM shop_products WHERE content_type='download'").n, 10);
+  assert.equal(one(env, "SELECT COUNT(*) n FROM shop_products WHERE content_type='download'").n, 11);
   env.DB.db.exec(`CREATE INDEX IF NOT EXISTS idx_shop_webhook_updates_time ON shop_webhook_updates(processed_at);`); // idempotent form used by 0011
 });
 
@@ -396,6 +396,22 @@ test('paper size "both" sends both files; delivered PDF is stamped (larger than 
   const docs = tg.of('sendDocument').map((c) => c.body.document);
   assert.deepEqual(docs.map((d) => d.file).sort(), ['Islamic_Patterns_Coloring_Book_Digital_A4.pdf', 'Islamic_Patterns_Coloring_Book_Digital_Letter.pdf']);
   assert.ok(docs.every((d) => d.size > src));
+});
+
+test('CINEMOTION (product g) is delivered once as the original ZIP, not stamped or renamed', async () => {
+  const tg = installTelegram();
+  const env = shopEnv({ SHOP_RECEIPTS_CHANNEL_ID: '-1003943704540' });
+  const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5]);
+  env.SHOP_FILES.put('products/CINEMOTION_Pro_Early_Access.zip', zip);
+  const p = one(env, "SELECT price_usd_cents,is_single,section,content_type FROM shop_products WHERE product_key='g'");
+  assert.deepEqual([p.price_usd_cents, p.is_single, p.section, p.content_type], [499, 1, 'planners', 'download']);
+  await seedOrder(env, { id: 1, user: U, items: ['g'], status: 'review' });
+  await press(env, Number(OWNER), 's:approve:1');
+  const docs = tg.of('sendDocument').map((c) => c.body.document);
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].file, 'CINEMOTION_Pro_Early_Access.zip');
+  assert.equal(docs[0].size, zip.byteLength, 'sent unchanged');
+  assert.equal(order(env, 1).status, 'approved');
 });
 
 test('delivery failure keeps the order retryable and a retry delivers exactly once; 5-attempt cap holds', async () => {

@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expectedObjects, formatOk, summarize, verifyAll, BUCKET, SAMPLES } from '../scripts/verify-r2-assets.mjs';
 
-test('expected inventory = 534 objects: 26 product files, 16 covers, 4 samples, 488 reader pages', () => {
+test('expected inventory = 536 objects: 27 product files, 17 covers, 4 samples, 488 reader pages', () => {
   const all = expectedObjects();
   const count = (k) => all.filter((o) => o.kind === k).length;
-  assert.deepEqual([all.length, count('product-file'), count('cover'), count('sample'), count('reader-page')], [534, 26, 16, 4, 488]);
+  assert.deepEqual([all.length, count('product-file'), count('cover'), count('sample'), count('reader-page')], [536, 27, 17, 4, 488]);
   assert.equal(new Set(all.map((o) => o.key)).size, all.length, 'no duplicate keys');
   assert.ok(all.every((o) => /^[A-Za-z0-9_./-]{1,200}$/.test(o.key) && !o.key.includes('..')), 'safe keys only');
 });
@@ -23,7 +23,7 @@ test('samples and covers follow the names the bot and uploader use', () => {
   const all = expectedObjects();
   assert.deepEqual(all.filter((o) => o.kind === 'sample').map((o) => o.key).sort(), SAMPLES.map((s) => 'samples/' + s).sort());
   assert.ok(all.filter((o) => o.kind === 'cover').every((o) => /^covers\/[a-z_]+_cover\.jpg$/.test(o.key)));
-  assert.ok(all.filter((o) => o.kind === 'product-file').every((o) => /^products\/.+\.(pdf|docx)$/.test(o.key)));
+  assert.ok(all.filter((o) => o.kind === 'product-file').every((o) => /^products\/.+\.(pdf|docx|zip)$/.test(o.key)));
 });
 
 test('formatOk recognises the expected file signatures', () => {
@@ -36,6 +36,8 @@ test('formatOk recognises the expected file signatures', () => {
   assert.equal(formatOk('a.jpg', Buffer.from([0xff, 0xd8, 0xff])), true);
   assert.equal(formatOk('a.jpg', b('GIF89a')), false);
   assert.equal(formatOk('a.docx', b('PK\x03\x04')), true);
+  assert.equal(formatOk('a.zip', b('PK\x03\x04')), true);
+  assert.equal(formatOk('a.zip', b('%PDF-1.7')), false);
 });
 
 test('verifyAll (with a scripted fake wrangler) reports missing, empty and corrupt objects and only issues `r2 object get`', async () => {
@@ -50,12 +52,12 @@ test('verifyAll (with a scripted fake wrangler) reports missing, empty and corru
     process.stdout.write(Buffer.from(sig + 'x'.repeat(20), 'latin1'));`;
   const results = await verifyAll({ concurrency: 8, bin: { cmd: process.execPath, args: ['-e', script, '--'], shell: false }, log() {} });
   const s = summarize(results);
-  assert.equal(s.total, 534);
-  assert.equal(s.ok, 534 - 18, 'pages 7, 8 and 9 of the six reader products are broken');
+  assert.equal(s.total, 536);
+  assert.equal(s.ok, 536 - 18, 'pages 7, 8 and 9 of the six reader products are broken');
   assert.equal(s.bad.filter((x) => x.startsWith('MISSING')).length, 6);
   assert.equal(s.bad.filter((x) => x.startsWith('EMPTY')).length, 6);
   assert.equal(s.bad.filter((x) => x.startsWith('BAD_FORMAT')).length, 6);
   assert.equal(s.pages.y.expected, 53); assert.equal(s.pages.y.ok, 50);
-  assert.equal(s.kinds.cover.ok, 16);
+  assert.equal(s.kinds.cover.ok, 17);
   assert.ok(s.bad.includes('MISSING reader-pages/y/7.webp') && s.bad.includes('EMPTY reader-pages/y/8.webp') && s.bad.includes('BAD_FORMAT reader-pages/y/9.webp'));
 });
