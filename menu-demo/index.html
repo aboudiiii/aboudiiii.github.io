@@ -69,6 +69,15 @@
     </div>
   </main>
 
+  <!-- Contact CTA (static, sits above the cart bar's reserved space) -->
+  <section class="max-w-3xl mx-auto px-4 pt-8">
+    <div class="rounded-2xl border border-stone-800 bg-stone-900/80 p-5 text-center space-y-3">
+      <p id="cta-title" class="text-base font-extrabold text-white">عجبك هذا المنيو؟</p>
+      <p id="cta-desc" class="text-xs sm:text-sm text-stone-400">نجهز منيو باركود تفاعلي لمطعمك أو كافيهك.</p>
+      <a id="cta-btn" href="https://wa.me/UQ4U" target="_blank" rel="noopener noreferrer" class="inline-block w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold text-sm sm:text-base transition">اطلب منيو لمطعمك عبر واتساب</a>
+    </div>
+  </section>
+
   <!-- Sticky Cart Bar -->
   <div id="cart-bar" class="fixed bottom-4 inset-x-4 z-40 max-w-3xl mx-auto hidden">
     <button id="open-cart-btn" type="button" class="w-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold rounded-2xl px-5 py-3.5 shadow-2xl shadow-amber-500/25 flex items-center justify-between transition">
@@ -245,6 +254,9 @@
       document.getElementById('modal-total-text').textContent = ar ? 'المجموع الكلي' : 'Total Amount';
       document.getElementById('order-notes').placeholder = ar ? 'ملاحظات إضافية (مثلاً: بدون بصل، صمون حار)...' : 'Extra notes (e.g. no onions, extra bread)...';
       document.getElementById('send-order-btn').textContent = ar ? 'إرسال الطلب للكابتن / واتساب (معاينة)' : 'Send Order via WhatsApp (Preview)';
+      document.getElementById('cta-title').textContent = ar ? 'عجبك هذا المنيو؟' : 'Like this menu?';
+      document.getElementById('cta-desc').textContent = ar ? 'نجهز منيو باركود تفاعلي لمطعمك أو كافيهك.' : 'We build an interactive QR menu for your restaurant or cafe.';
+      document.getElementById('cta-btn').textContent = ar ? 'اطلب منيو لمطعمك عبر واتساب' : 'Order your menu on WhatsApp';
       document.getElementById('qr-modal-title').textContent = ar ? 'باركود الطاولة التجريبي' : 'Table QR Code Preview';
       document.getElementById('qr-modal-desc').textContent = ar
         ? 'يمسح الزبون هذا الرمز بكاميرا الموبايل ليفتح المنيو بالصور والأسعار المحدثة فوراً بدون تحميل أي تطبيق.'
