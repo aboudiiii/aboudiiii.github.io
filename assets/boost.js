@@ -42,8 +42,8 @@ function apply(){
  function on(k){var b=$("c_"+k);return !!(b&&b.checked)}
  function upd(){
   var packs=["m","a","f","s"].filter(on).length,pair=(on("i")?1:0)+(on("k")?1:0),h="",pct=0;
-  if(packs>0&&packs<4){var r=4-packs;pct=packs*25;h=sp("أضف "+r+(r===1?" حزمة":" حزم")+" لتوفّر $2","Add "+r+" more pack"+(r===1?"":"s")+" to save $2")}
-  else if(pair===1){pct=50;h=sp("أضف "+(on("i")?"ألوان الطبيعة للأطفال":"الزخارف الإسلامية")+" لتوفّر $2","Add the "+(on("i")?"Nature Coloring Book":"Islamic Patterns book")+" to save $2")}
+  if(packs>0&&packs<4){var r=4-packs;pct=packs*25;h=sp("أضف "+r+(r===1?" حزمة":" حزم")+" لتوفّر 3,000 د.ع","Add "+r+" more pack"+(r===1?"":"s")+" to save $2")}
+  else if(pair===1){pct=50;h=sp("أضف "+(on("i")?"ألوان الطبيعة للأطفال":"الزخارف الإسلامية")+" لتوفّر 3,000 د.ع","Add the "+(on("i")?"Nature Coloring Book":"Islamic Patterns book")+" to save $2")}
   if(!h){n.hidden=true;n.innerHTML="";return}
   n.hidden=false;n.innerHTML='<div class="nt">🎁 '+h+'</div><div class="nbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div>'}
  items.addEventListener("change",function(){setTimeout(upd,0)});
