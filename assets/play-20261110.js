@@ -164,8 +164,8 @@ function meter(){
  var c=function(k){var e=$("c_"+k);return e&&e.checked}, books=(c("i")?1:0)+(c("k")?1:0), packs=["m","a","f","s"].filter(c).length, t="", ar=L()==="ar";
  var pct=Math.round((books+packs)/6*100), msg;
  if(books===2&&packs===4)msg=ar?"حصلت على كل الخصومات 🎉":"You unlocked every deal 🎉";
- else{var parts=[]; if(books<2)parts.push(ar?"أضف "+(2-books)+" دفتر لتوفّر $2":"add "+(2-books)+" book(s) to save $2");
-  if(packs<4)parts.push(ar?"أضف "+(4-packs)+" حزم لتوفّر $2":"add "+(4-packs)+" pack(s) to save $2"); msg=parts.join(ar?" · ":" · ")}
+ else{var parts=[]; if(books<2)parts.push(ar?"أضف "+(2-books)+" دفتر لتوفّر 3,000 د.ع":"add "+(2-books)+" book(s) to save $2");
+  if(packs<4)parts.push(ar?"أضف "+(4-packs)+" حزم لتوفّر 3,000 د.ع":"add "+(4-packs)+" pack(s) to save $2"); msg=parts.join(ar?" · ":" · ")}
  $("mtt").textContent=msg; $("mti").style.width=pct+"%";
 }
 document.addEventListener("change",function(e){if(e.target.closest&&e.target.closest("#items"))meter()});
