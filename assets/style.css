@@ -688,3 +688,7 @@ html[dir="rtl"] .hero h1{line-height:1.4}
  .ncard,.pv,.order,.dqwrap,.free{transition:translate .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
  .ncard:hover,.pv:hover,.order:hover,.dqwrap:hover,.free:hover{translate:0 -5px;box-shadow:0 24px 42px -24px rgba(8,40,36,.5)}
 }
+/* IQD-first price + students section */
+.price small.cur{display:inline;font:600 .45em var(--f-body);margin:0 6px;color:var(--muted)}
+#students .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+#students .note{margin-top:14px}
