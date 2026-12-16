@@ -72,10 +72,13 @@ var API=(window.HAYALI_API||"").replace(/\/$/,"");
 function iq(u){return (Math.round(u*IQD_RATE/250)*250).toLocaleString("en-US")}
 function L(){return root.getAttribute("data-lang")==="en"?"en":"ar"}
 function sp(a,e){return '<span data-l="ar">'+a+'</span><span data-l="en">'+e+'</span>'}
+// Price label: dinar first in Arabic, dollars in English (same rounding as the bot)
+function pp(u){return sp('<bdi dir="ltr">'+iq(u)+' د.ع</bdi>','<bdi dir="ltr">$'+u+'</bdi>')}
+function pt(u){return L()==="ar"?iq(u)+" د.ع":"$"+u}
 var h="";
 var list=document.getElementById("items"); h="";
 ["n","r","i","k","m","a","f","s","p","c","e","t","y","j","v","x"].forEach(function(k){
- h+='<label class="item"><input type="checkbox" value="'+k+'" id="c_'+k+'"><img alt="" loading="lazy" src="assets/'+P[k].img+'.jpg?v=4"><span class="n" data-name="'+k+'"></span><span class="p">$'+P[k].p+'</span></label>'});
+ h+='<label class="item"><input type="checkbox" value="'+k+'" id="c_'+k+'"><img alt="" loading="lazy" src="assets/'+P[k].img+'.jpg?v=4"><span class="n" data-name="'+k+'"></span><span class="p">'+pp(P[k].p)+'</span></label>'});
 list.innerHTML=h;
 var boxes=[].slice.call(list.querySelectorAll("input")), msg=document.getElementById("msg"),
     totalEl=document.getElementById("total"), saveEl=document.getElementById("saving"), tg=document.getElementById("tg"), st=document.getElementById("state"),
@@ -108,18 +111,18 @@ function text(c){
  var lines=c.sel.map(function(k){var label=P[k][l], reader="nryjvx".indexOf(k)>-1;return "- "+label+" ("+P[k].p+" USD)"+(reader?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\n");
  if(!c.sel.length) lines=l==="ar"?"(اختر منتجاً من القائمة)":"(pick a product from the list)";
  return l==="ar"
-  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\n"+lines+szAr+"\nالمجموع: "+c.total+" USD\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
+  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\n"+lines+szAr+"\nالمجموع: "+iq(c.total)+" دينار ("+c.total+" USD)\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
   :"Hello, I'd like to buy these digital products:\n"+lines+szEn+"\nTotal: "+c.total+" USD\nNovels are read directly in the Telegram reader; other products are delivered digitally as described.";
 }
 function refresh(){
  saveCart();
  var c=calc(), t=text(c);
- totalEl.textContent="$"+c.total; var ti=document.getElementById("totaliqd"); ti.textContent=c.total?("≈ "+iq(c.total)+(L()==="ar"?" دينار عراقي":" IQD")):""; msg.textContent=t;
- saveEl.textContent=c.saved?((L()==="ar"?"وفّرت ":"You save ")+"⁦$"+c.saved+"⁩ — "+c.deal):"";
+ totalEl.textContent=pt(c.total); var ti=document.getElementById("totaliqd"); ti.textContent=c.total?(L()==="ar"?"يعادل $"+c.total:"≈ "+iq(c.total)+" IQD"):""; msg.textContent=t;
+ saveEl.textContent=c.saved?((L()==="ar"?"وفّرت ":"You save ")+"⁦"+pt(c.saved)+"⁩ — "+c.deal):"";
  var sk=sizeVal()==="A4 + Letter"?"both":sizeVal(); tg.href="https://t.me/SmartZaki_Bot?start=web"; tg.setAttribute("data-cart-size",sk);
  [].forEach.call(document.querySelectorAll("[data-name]"),function(n){n.textContent=P[n.getAttribute("data-name")][L()]});
  bar.classList.toggle("on",c.sel.length>0);
- cartn.textContent=c.sel.length+(L()==="ar"?" في الطلب":" in order"); cartt.textContent="$"+c.total;
+ cartn.textContent=c.sel.length+(L()==="ar"?" في الطلب":" in order"); cartt.textContent=pt(c.total);
  renderCart(c); syncShop(c);
 }
 function go(){var any=document.querySelector("#items input:checked"),b=document.getElementById("tg");
@@ -196,23 +199,23 @@ function renderList(){
  var cnt=document.getElementById("qcount");if(cnt)cnt.innerHTML=curQ||curCat!=="all"?sp(keys.length+" نتيجة",keys.length+(keys.length===1?" result":" results")):"";
  if(!keys.length){slist.innerHTML='<p class="empty">'+(curCat==="saved"&&!curQ?sp("لم تحفظ أي منتج بعد. اضغط ♡ في صفحة المنتج لحفظه.","Nothing saved yet. Tap ♡ on a product to save it."):sp("لا توجد نتائج. جرّب كلمة أخرى.","No results. Try another word."))+'</p>';return}
  slist.innerHTML=keys.map(function(k){var x=P[k];
-  return '<button type="button" class="srow'+(isOn(k)?' has':'')+'" role="option" data-k="'+k+'" aria-selected="'+(k===curK)+'"><img alt="" loading="lazy" src="assets/'+x.img+'.jpg?v=4"><span class="nm">'+sp(x.ar,x.en)+'</span><span class="pr">$'+x.p+'</span><span class="in" aria-hidden="true">✓</span></button>'}).join("")
+  return '<button type="button" class="srow'+(isOn(k)?' has':'')+'" role="option" data-k="'+k+'" aria-selected="'+(k===curK)+'"><img alt="" loading="lazy" src="assets/'+x.img+'.jpg?v=4"><span class="nm">'+sp(x.ar,x.en)+'</span><span class="pr">'+pp(x.p)+'</span><span class="in" aria-hidden="true">✓</span></button>'}).join("")
   +(curCat==="saved"&&keys.length?'<button type="button" class="sec2 addsaved" data-addsaved="1">'+sp("أضف كل المحفوظات إلى الطلب","Add all saved to my order")+'</button>':"");
 }
 function dealHtml(k){
  var x=P[k];
- if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">$8.48</bdi> بدل <bdi dir=\"ltr\">$9.48</bdi>","Both books <bdi>$8.48</bdi> instead of <bdi>$9.48</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
- if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">$9.71</bdi> بدل <bdi dir=\"ltr\">$10.96</bdi>","All four packs <bdi>$9.71</bdi> instead of <bdi>$10.96</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
+ if(x.pair) return '<div class="dealnote"><span>'+sp("الدفتران معاً <bdi dir=\"ltr\">"+iq(8.48)+" د.ع</bdi> بدل <bdi dir=\"ltr\">"+iq(9.48)+" د.ع</bdi>","Both books <bdi>$8.48</bdi> instead of <bdi>$9.48</bdi>")+'</span><button type="button" class="sec2" data-addboth="i,k">'+sp("أضف الدفترين","Add both")+'</button></div>';
+ if(x.packs) return '<div class="dealnote"><span>'+sp("الحزم الأربع معاً <bdi dir=\"ltr\">"+iq(9.71)+" د.ع</bdi> بدل <bdi dir=\"ltr\">"+iq(10.96)+" د.ع</bdi>","All four packs <bdi>$9.71</bdi> instead of <bdi>$10.96</bdi>")+'</span><button type="button" class="sec2" data-addboth="m,a,f,s">'+sp("أضف الحزم الأربع","Add all four")+'</button></div>';
  return "";
 }
 function renderDetail(anim){
  var k=curK,x=P[k],on=isOn(k),th="";
  if(x.th){th='<div class="thumbs'+(x.th.length===3?' three':'')+'">'+x.th.map(function(t,i){var big=x.big?x.big[i]:t;return '<button class="z" type="button" data-big="assets/'+big+'.jpg" aria-label="preview '+(i+1)+'"><img alt="'+esc(x.ar+" — "+(i+1))+'" loading="lazy" src="assets/'+t+'.jpg"></button>'}).join("")+'<p class="hint">'+sp("اضغط على أي صفحة لتكبيرها","Tap a page to enlarge")+'</p></div>'}
- var iqd='<em class="iqd">'+sp("≈ "+iq(x.p)+" د.ع","≈ "+iq(x.p)+" IQD")+'</em>';
+ var iqd='<em class="iqd">'+sp('<bdi dir="ltr">$'+x.p+'</bdi>',"≈ "+iq(x.p)+" IQD")+'</em>';
  sdet.innerHTML='<div><div class="book" role="button" tabindex="0" aria-label="افتح غلاف الكتاب / Open book cover"><img class="cover" width="520" height="673" alt="'+esc("غلاف "+x.ar+" / "+x.en+" cover")+'" src="assets/'+x.img+'.jpg?v=4"></div></div>'
   +'<div><span class="tag i">'+sp(x.tag_ar,x.tag_en)+'</span><h3>'+sp(x.ar,x.en)+'</h3>'+rvLine(k)+'<p class="desc">'+sp(x.d_ar,x.d_en)+'</p>'
   +'<ul class="chk">'+x.inc_ar.map(function(t,i){return '<li>'+sp(t,x.inc_en[i])+'</li>'}).join("")+'</ul>'
-  +'<div class="buy"><div class="price">$'+x.p+iqd+'</div></div>'
+  +'<div class="buy"><div class="price">'+sp(iq(x.p)+' <small class="cur">د.ع</small>',"$"+x.p)+iqd+'</div></div>'
   +'<div class="sact"><button type="button" class="add'+(on?' on':'')+'" data-add="'+k+'">'+(on?sp("✓ في طلبك (إزالة)","✓ In your order (remove)"):sp("أضف للطلب","Add to order"))+'</button><button type="button" class="share" data-save="'+k+'" aria-pressed="'+isSaved(k)+'">'+(isSaved(k)?sp("♥ محفوظ (إزالة)","♥ Saved (remove)"):sp("♡ احفظ للاحقاً","♡ Save for later"))+'</button><button type="button" class="share" data-share="'+k+'">'+sp("شارك المنتج","Share product")+'</button><a class="share" href="books/'+SLUG[k]+'.html">'+sp("صفحة المنتج","Product page")+'</a>'+(x.cat.indexOf("code")>-1?'<a class="share" href="#code">'+sp("جرّب الكود الآن","Try coding now")+'</a>':"")+''+(k==="n"?'<a class="share" href="samples/Echo-City-Free-Sample.pdf" target="_blank" rel="noopener">'+sp("عيّنة مجانية (الفصلان الأولان)","Free sample (first 2 chapters)")+'</a>':(k==="r"?'<a class="share" href="samples/Mirrors-Three-Free-Sample.pdf" target="_blank" rel="noopener">'+sp("عيّنة مجانية (الفصلان الأولان)","Free sample (first 2 chapters)")+'</a>':""))+'</div>'
   +dealHtml(k)+'</div>'+th;
  if(anim){sdet.classList.remove("swap");void sdet.offsetWidth;sdet.classList.add("swap")}
@@ -257,10 +260,10 @@ renderChips();renderList();renderDetail(false);
  q.addEventListener("input",function(){clearTimeout(t);t=setTimeout(function(){curQ=q.value.trim().slice(0,60);renderList();renderDetail(true)},120)});
  q.addEventListener("keydown",function(e){if(e.key==="Escape"){q.value="";curQ="";renderList();renderDetail(true)}});
 })();
-[].forEach.call(document.querySelectorAll("[data-pp]"),function(n){var k=n.getAttribute("data-pp");if(P[k]){n.dir="ltr";n.textContent="$"+P[k].p+" \u00b7 \u2248 "+iq(P[k].p)+" IQD"}});
+[].forEach.call(document.querySelectorAll("[data-pp]"),function(n){var k=n.getAttribute("data-pp");if(P[k]){n.innerHTML=sp('<bdi dir="ltr">'+iq(P[k].p)+' د.ع</bdi>','<bdi dir="ltr">$'+P[k].p+" \u00b7 \u2248 "+iq(P[k].p)+" IQD</bdi>")}});
 /* hero meta: lowest price and average rating */
 function heroMeta(avg,n){var m=Infinity;for(var k in P){if(P[k]&&+P[k].p>0&&+P[k].p<m)m=+P[k].p}
- if(isFinite(m)){var a1=document.getElementById("hminp"),a2=document.getElementById("hminpe");if(a1)a1.textContent="$"+m;if(a2)a2.textContent="$"+m}
+ if(isFinite(m)){var a1=document.getElementById("hminp"),a2=document.getElementById("hminpe");if(a1)a1.textContent=iq(m)+" د.ع";if(a2)a2.textContent="$"+m}
  var r=document.getElementById("hrate");if(r&&n){r.hidden=false;r.innerHTML='<span class="rvs">'+stars(Math.round(avg))+'</span> <b>'+avg+'</b> <small>('+n+')</small>'}}
 heroMeta(0,0);
 /* ---------- customer reviews (verified buyers, moderated; data in assets/reviews.json) ---------- */
@@ -350,7 +353,7 @@ try{fetch("assets/reviews.json?t="+Date.now()).then(function(r){return r.ok?r.js
 /* ---------- mini cart ---------- */
 var cpanel=document.getElementById("cartpanel"), cpill=document.getElementById("cartpill"), clist=document.getElementById("cartlist");
 function renderCart(c){
- clist.innerHTML=c.sel.map(function(k){var x=P[k];return '<li><img alt="'+esc(x.ar+" / "+x.en)+'" src="assets/'+x.img+'.jpg?v=4"><span class="nm">'+sp(x.ar,x.en)+'</span><span class="pr">$'+x.p+'</span><button type="button" data-rm="'+k+'" aria-label="remove">✕</button></li>'}).join("");
+ clist.innerHTML=c.sel.map(function(k){var x=P[k];return '<li><img alt="'+esc(x.ar+" / "+x.en)+'" src="assets/'+x.img+'.jpg?v=4"><span class="nm">'+sp(x.ar,x.en)+'</span><span class="pr">'+pp(x.p)+'</span><button type="button" data-rm="'+k+'" aria-label="remove">✕</button></li>'}).join("");
  if(!c.sel.length){cpanel.hidden=true;cpill.setAttribute("aria-expanded","false")}
 }
 cpill.addEventListener("click",function(){var o=cpanel.hidden;cpanel.hidden=!o;cpill.setAttribute("aria-expanded",String(o))});
