@@ -50,13 +50,13 @@ async function onMessage(env, m) {
     // Step 2: the code typed by the same chat that opened the login link.
     const row = await env.DB.prepare("SELECT email, code_hash, attempts FROM login_codes WHERE email LIKE 'tgq:%' AND code_hash LIKE ? AND expires_at > ? ORDER BY sent_at DESC LIMIT 1").bind('p:' + chat + ':%', Date.now()).first();
     if (!row) return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'لا يوجد طلب دخول مفتوح. من الموقع اضغط «افتح تيليجرام وأكّد» ثم Start، وبعدها أرسل الرمز.' }));
-    if (row.attempts >= 5) return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'تجاوزت عدد المحاولات. ابدأ من جديد من الموقع.' }));
+    // Reserve one try before comparing, in one statement, so a burst of messages can't get past the 5-try limit.
+    const slot = await env.DB.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ? AND code_hash = ? AND attempts < 5 RETURNING attempts').bind(row.email, row.code_hash).first();
+    if (!slot) return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'تجاوزت عدد المحاولات. ابدأ من جديد من الموقع.' }));
     const want = row.code_hash.split(':')[2];
-    if (!safeEqual(want, await sha(`${text}|${row.email}`, 16))) {
-      await env.DB.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?').bind(row.email).run();
-      return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'الرمز غير صحيح.' }));
-    }
-    await env.DB.prepare('UPDATE login_codes SET code_hash = ? WHERE email = ?').bind('ok:' + chat, row.email).run();
+    if (!safeEqual(want, await sha(`${text}|${row.email}`, 16))) return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'الرمز غير صحيح.' }));
+    const ok = await env.DB.prepare('UPDATE login_codes SET code_hash = ? WHERE email = ? AND code_hash = ?').bind('ok:' + chat, row.email, row.code_hash).run();
+    if (!(ok?.meta?.changes > 0)) return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'انتهت صلاحية رابط الدخول. ارجع للموقع واضغط الزر من جديد.' }));
     return void (await tg(env, 'sendMessage', { chat_id: chat, text: 'تم تسجيل دخولك ✅ ارجع إلى الموقع، ستفتح حسابك تلقائيًا.\n\nتابع قناة أخبار المكتبة لتصلك الكتب الجديدة أولًا بأول 👇', reply_markup: joinKb(env) }));
   }
   if (/^\/(start|id)\b/.test(text)) {

@@ -1654,3 +1654,19 @@ test('Smart Zaki news subscription requires the one-time website code before sto
   }), env);
   assert.deepEqual(await poll.json(), { ok: true, confirmed: true, channel_url: 'https://t.me/hayali_news' });
 });
+
+test('Smart Zaki news code: a burst of wrong codes cannot get past the 5-try lock', async () => {
+  installTelegram();
+  const env = shopEnv({ CHANNEL_URL: 'https://t.me/hayali_news', SHOP_BOT_USERNAME: 'SmartZaki_Bot' });
+  const start = await worker.fetch(new Request('https://w.test/api/news/telegram/start', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '10.0.0.2' },
+    body: JSON.stringify({ t: Date.now() - 5000, website: '' }),
+  }), env);
+  const challenge = await start.json();
+  await sendText(env, U, '/start news_' + challenge.nonce);
+  const wrong = Array.from({ length: 30 }, (_, i) => String(100000 + i)).filter((x) => x !== challenge.code);
+  await Promise.all(wrong.map((x) => sendText(env, U, x)));
+  await sendText(env, U, challenge.code); // tries are used up, so even the right code is refused
+  assert.equal(rows(env, 'SELECT * FROM smartzaki_news_subscribers').length, 0);
+  assert.ok(one(env, 'SELECT attempts FROM news_telegram_codes').attempts <= 5);
+});

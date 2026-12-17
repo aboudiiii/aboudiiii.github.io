@@ -155,3 +155,15 @@ test('code checks are also limited per IP, across emails', async () => {
   assert.equal(last.status, 429);
   assert.equal((await post(ctx.env, '/api/auth/verify', { email: 'x0@test.com', code: '123456' }, { ip: '8.8.8.8' })).status, 400);
 });
+
+test('Telegram login: a burst of wrong codes from the bound chat cannot get past the 5-try lock', async () => {
+  const ctx = setup();
+  const { s, c } = await (await post(ctx.env, '/api/auth/tg/start', { t: old() })).json();
+  await say(ctx.env, '/start login_' + s, 777);
+  const wrong = Array.from({ length: 30 }, (_, i) => String(100000 + i)).filter((x) => x !== c);
+  await Promise.all(wrong.map((x) => say(ctx.env, x, 777)));
+  await say(ctx.env, c, 777); // even the right code is refused once the tries are used up
+  assert.equal((await (await post(ctx.env, '/api/auth/tg/poll', { s })).json()).pending, true);
+  const row = ctx.env.DB.db.prepare("SELECT attempts FROM login_codes WHERE email LIKE 'tgq:%'").get();
+  assert.ok(row.attempts <= 5, 'attempts=' + row.attempts);
+});

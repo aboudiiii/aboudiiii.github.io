@@ -113,10 +113,10 @@ export async function confirmNewsTelegram(env, chatId, nonce, code) {
   const row = await env.DB.prepare('SELECT code_hash,chat_id,attempts,expires_at FROM news_telegram_codes WHERE nonce=?').bind(nonce).first();
   if (!row || row.expires_at < now() || row.attempts >= 5) return { ok: false, error: 'expired' };
   if (row.chat_id && row.chat_id !== String(chatId)) return { ok: false, error: 'wrong_chat' };
-  if (!safeEqual(row.code_hash, await sha(`${code}|${nonce}`, 64))) {
-    await env.DB.prepare('UPDATE news_telegram_codes SET attempts=attempts+1 WHERE nonce=?').bind(nonce).run();
-    return { ok: false, error: 'invalid_code' };
-  }
+  // Reserve one try before comparing, so parallel guesses can't get past the 5-try limit.
+  const slot = await env.DB.prepare('UPDATE news_telegram_codes SET attempts=attempts+1 WHERE nonce=? AND attempts<5 AND confirmed_at IS NULL AND expires_at>? RETURNING attempts').bind(nonce, now()).first();
+  if (!slot) return { ok: false, error: 'expired' };
+  if (!safeEqual(row.code_hash, await sha(`${code}|${nonce}`, 64))) return { ok: false, error: 'invalid_code' };
   const confirmed = await env.DB.prepare('UPDATE news_telegram_codes SET confirmed_at=? WHERE nonce=? AND confirmed_at IS NULL AND expires_at>?').bind(now(), nonce, now()).run();
   if (!confirmed.meta?.changes) return { ok: false, error: 'already_used' };
   await env.DB.prepare('INSERT OR IGNORE INTO smartzaki_news_subscribers(chat_id,created_at) VALUES(?,?)').bind(String(chatId),now()).run();
