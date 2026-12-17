@@ -63,13 +63,16 @@ export async function verifyCode(req, env) {
   const email = normEmail(b.email), code = clean(b.code, 6);
   const bad = [{ ok: false, error: 'invalid_code' }, 400];
   if (!email || !/^\d{6}$/.test(code)) return bad;
-  const row = await env.DB.prepare('SELECT code_hash, expires_at, attempts FROM login_codes WHERE email = ?').bind(email).first();
-  if (!row || row.expires_at < now() || row.attempts >= 5) return bad;
-  if (!safeEqual(row.code_hash, await codeHash(env, email, code))) {
-    await env.DB.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?').bind(email).run();
-    return bad;
-  }
-  await env.DB.prepare('DELETE FROM login_codes WHERE email = ?').bind(email).run();
+  const who = await visitor(req, env);
+  if (!(await hit(env, `a:v:${who}:${new Date().toISOString().slice(0, 13)}`, 30, 3700))) return [{ ok: false, error: 'rate_limited' }, 429];
+  // Use up one attempt BEFORE comparing, in one statement, so a burst of parallel guesses can never check more than 5.
+  const row = await env.DB.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ? AND expires_at >= ? AND attempts < 5 RETURNING code_hash')
+    .bind(email, now()).first();
+  if (!row) return bad;
+  if (!safeEqual(row.code_hash, await codeHash(env, email, code))) return bad;
+  // Single use: only the request that deletes the row gets a session.
+  const del = await env.DB.prepare('DELETE FROM login_codes WHERE email = ? AND code_hash = ?').bind(email, row.code_hash).run();
+  if (!(del?.meta?.changes > 0)) return bad;
   const token = randomHex(32);
   await env.DB.prepare('INSERT INTO sessions (token_hash, email, expires_at) VALUES (?, ?, ?)').bind(await sha(token, 64), email, now() + SESSION_TTL).run();
   return [{ ok: true, token, email }, 200];

@@ -135,3 +135,23 @@ test('worker refuses to run without RATE_SALT (fail closed)', async () => {
   assert.throws(() => salt({}), /RATE_SALT/);
   assert.equal(salt({ RATE_SALT: 'x' }), 'x');
 });
+
+test('parallel wrong guesses cannot get past the 5-attempt lock (no read-then-write race)', async () => {
+  const ctx = setup();
+  await post(ctx.env, '/api/auth/request', { email: 'race@test.com', t: old() });
+  const good = codeFrom(ctx.mails);
+  const wrongs = Array.from({ length: 40 }, (_, i) => String(100000 + i)).filter((c) => c !== good).slice(0, 30);
+  // A burst of 30 wrong guesses plus the right one, all at the same moment.
+  const res = await Promise.all([...wrongs, good].map((code, i) => post(ctx.env, '/api/auth/verify', { email: 'race@test.com', code }, { ip: '10.0.0.' + i })));
+  const attempts = ctx.env.DB.db.prepare('SELECT attempts FROM login_codes WHERE email = ?').get('race@test.com')?.attempts;
+  assert.ok(attempts === undefined || attempts <= 5, `only 5 guesses may be checked, ${attempts} were`);
+  assert.equal(res.at(-1).status, 400, 'the right code sent after 5 wrong ones in the same burst must be refused');
+});
+
+test('code checks are also limited per IP, across emails', async () => {
+  const ctx = setup();
+  let last;
+  for (let i = 0; i < 31; i++) last = await post(ctx.env, '/api/auth/verify', { email: `x${i}@test.com`, code: '123456' }, { ip: '7.7.7.7' });
+  assert.equal(last.status, 429);
+  assert.equal((await post(ctx.env, '/api/auth/verify', { email: 'x0@test.com', code: '123456' }, { ip: '8.8.8.8' })).status, 400);
+});
