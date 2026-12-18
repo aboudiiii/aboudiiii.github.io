@@ -32,7 +32,7 @@ export async function buildAsset(obj) {
   const k = obj.key;
   if (k.endsWith('.webp')) return WEBP;
   if (k.endsWith('.jpg') || k.endsWith('.jpeg')) return JPEG;
-  if (k.endsWith('.docx')) return ZIP;
+  if (k.endsWith('.docx') || k.endsWith('.zip')) return ZIP;
   if (k.endsWith('.pdf')) return syntheticPdf(k);
   throw new Error('unexpected object type: ' + k);
 }

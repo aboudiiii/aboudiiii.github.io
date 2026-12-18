@@ -40,7 +40,7 @@ export function formatOk(key, head) {
   if (key.endsWith('.webp')) return head.length >= 12 && head.subarray(0, 4).toString('latin1') === 'RIFF' && head.subarray(8, 12).toString('latin1') === 'WEBP';
   if (key.endsWith('.pdf')) return head.subarray(0, 5).toString('latin1') === '%PDF-';
   if (key.endsWith('.jpg') || key.endsWith('.jpeg')) return head[0] === 0xff && head[1] === 0xd8;
-  if (key.endsWith('.docx')) return head[0] === 0x50 && head[1] === 0x4b; // zip container
+  if (key.endsWith('.docx') || key.endsWith('.zip')) return head[0] === 0x50 && head[1] === 0x4b; // zip container
   return head.length > 0;
 }
 
