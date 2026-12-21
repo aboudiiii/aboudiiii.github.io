@@ -1,0 +1,26 @@
+/* Exact brand tokens extracted from aboudiiii/qutaiba-orders/public/app.css (read-only) */
+:root {
+  /* colours of the "جبن وزيتون" logo: deep green, cheese yellow, olive green, on warm cream */
+  --bg: #fbf7ee;
+  --card: #ffffff;
+  --surface-soft: #f6efe0;
+  --ink: #1b2413;
+  --muted: #636e57;
+  --line: #e9dfca;
+  --accent: #2f5e1e;
+  --accent-deep: #234816;
+  --accent-soft: #eaf2e3;
+  --accent-ink: #ffffff;
+  --cheese: #edb555;
+  --cheese-soft: #fdf3dc;
+  --cheese-ink: #3d2800;
+  --olive: #a9c94a;
+  --olive-soft: #eef5dc;
+  --gold: #b97b12;
+  --bad: #b3261e;
+  --bad-soft: #fdecea;
+  --warn-bg: #fff2d6;
+  --shadow-sm: 0 1px 3px rgba(35, 72, 22, 0.05), 0 2px 8px rgba(35, 72, 22, 0.04);
+  --shadow: 0 2px 6px rgba(35, 72, 22, 0.05), 0 10px 24px rgba(35, 72, 22, 0.07);
+  --shadow-lg: 0 14px 34px rgba(35, 72, 22, 0.28);
+}

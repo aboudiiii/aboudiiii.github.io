@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2f5e1e" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <title>جبن وزيتون — بطاقة الولاء الرقمية ومحاكي الزون</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="assets/brand-palette.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="stage">
+    <div id="app-shell" class="app-shell">
+      <!-- Simulated Lock-Screen Push Notification Banner -->
+      <button
+        type="button"
+        id="push-banner"
+        class="push-banner"
+        role="status"
+        aria-live="polite"
+        aria-label="إشعار جبن وزيتون"
+        hidden
+      >
+        <span class="push-badge" aria-hidden="true">
+          <img
+            src="assets/logo.png"
+            alt=""
+            class="brand-logo brand-logo--push"
+            width="36"
+            height="36"
+          />
+        </span>
+        <span class="push-content">
+          <span class="push-top">
+            <span class="push-app">جبن وزيتون • الآن</span>
+            <span class="push-tag">إشعار الموقع</span>
+          </span>
+          <span id="push-banner-text" class="push-text"></span>
+        </span>
+      </button>
+
+      <!-- Compact App Header -->
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-mark">
+            <img
+              src="assets/logo.png"
+              alt="شعار جبن وزيتون"
+              class="brand-logo brand-logo--header"
+              width="42"
+              height="42"
+            />
+          </div>
+          <div class="brand-copy">
+            <h1 class="brand-title">جبن وزيتون</h1>
+            <p class="brand-subtitle">عرض تفاعلي للولاء والزون الذكي</p>
+          </div>
+        </div>
+        <div class="header-pill" id="header-stamp-pill" aria-live="polite">4 / 6</div>
+      </header>
+
+      <!-- Main Scrollable Content -->
+      <main class="app-main">
+        <!-- TAB 1: Customer Pass -->
+        <section id="panel-pass" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-pass">
+          <article id="loyalty-card" class="loyalty-card">
+            <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+
+            <div class="card-top">
+              <div class="card-brand">
+                <img
+                  src="assets/logo.png"
+                  alt="شعار جبن وزيتون"
+                  class="brand-logo brand-logo--card"
+                  width="54"
+                  height="54"
+                />
+                <div>
+                  <div class="card-brand-name">جبن وزيتون</div>
+                  <div class="card-brand-meta">بطاقة الولاء الرقمية</div>
+                </div>
+              </div>
+              <span id="pass-progress-pill" class="progress-pill">4 / 6</span>
+            </div>
+
+            <div class="card-promise">
+              <h2 class="promise-title">اشتري 5 مرات.. والسادسة مجاناً!</h2>
+              <p id="pass-subtitle" class="promise-sub">باقي لك طلب واحد وتوصل للهدية السادسة.</p>
+            </div>
+
+            <!-- 6 Interactive Stamp Circles -->
+            <div id="stamps-grid" class="stamps-grid" role="group" aria-label="أختام بطاقة الولاء من 1 إلى 6"></div>
+
+            <!-- Reward Unlocked Banner -->
+            <div id="reward-banner" class="reward-banner" hidden>
+              <span class="reward-banner-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" />
+                  <rect x="2" y="7" width="20" height="5" rx="1" />
+                  <path d="M12 22V7" />
+                  <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7Z" />
+                  <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z" />
+                </svg>
+              </span>
+              <div class="reward-banner-copy">
+                <strong>مبروك! وجبتك السادسة مجاناً جاهزة</strong>
+                <span>أظهر البطاقة للكاشير لصرف الهدية فوراً.</span>
+              </div>
+            </div>
+
+            <!-- Perforation Divider -->
+            <div class="card-divider" aria-hidden="true">
+              <span class="notch notch-right"></span>
+              <span class="dash-line"></span>
+              <span class="notch notch-left"></span>
+            </div>
+
+            <!-- QR + Customer Info -->
+            <div class="card-footer">
+              <div class="customer-meta">
+                <span class="meta-label">اسم الزبون</span>
+                <strong id="pass-customer-name" class="customer-name">أحمد العاني</strong>
+                <span class="meta-label meta-label-gap">رقم الموبايل</span>
+                <span id="pass-customer-phone" class="customer-phone" dir="ltr">0770 ••• ••••</span>
+                <span class="meta-hint">اضغط على أي ختم فوق للتجربة السريعة</span>
+              </div>
+              <div class="qr-box">
+                <div id="qr-container" class="qr-container" aria-label="رمز QR لبطاقة الزبون"></div>
+                <span id="qr-code-label" class="qr-code-label" dir="ltr">JZ-1042</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Primary Card Actions -->
+          <div class="action-row">
+            <button type="button" id="btn-pass-stamp" class="btn btn-primary">
+              <span>محاكاة زيارة جديدة (+1)</span>
+            </button>
+            <button type="button" id="btn-wallet-modal" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="3" />
+                <path d="M2 10h20" />
+                <circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+              </svg>
+              <span>احفظها بمحفظة الموبايل</span>
+            </button>
+          </div>
+
+          <!-- Quick Customer Details Editor -->
+          <section class="surface-card" aria-labelledby="edit-customer-heading">
+            <div class="surface-head">
+              <h3 id="edit-customer-heading" class="surface-title">جرّب تعديل بيانات الزبون</h3>
+              <span class="surface-badge">تحديث مباشر</span>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span class="field-label">الاسم</span>
+                <input
+                  id="edit-name-input"
+                  class="field-input"
+                  type="text"
+                  maxlength="36"
+                  autocomplete="off"
+                  placeholder="مثلاً: أحمد العاني"
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">رقم الموبايل</span>
+                <input
+                  id="edit-phone-input"
+                  class="field-input"
+                  type="tel"
+                  dir="ltr"
+                  maxlength="18"
+                  autocomplete="off"
+                  placeholder="0770 ••• ••••"
+                />
+              </label>
+            </div>
+          </section>
+        </section>
+
+        <!-- TAB 2: Geofence Simulator -->
+        <section id="panel-geo" class="tab-panel" role="tabpanel" aria-labelledby="tab-geo" hidden>
+          <div class="geo-intro">
+            <h2 class="section-heading">محاكي الزون غير المرئي</h2>
+            <p class="section-copy">
+              شوف شلون يوصل إشعار ذكي على شاشة قفل الزبون أول ما يمر بالشارع قريب من المحل.
+            </p>
+          </div>
+
+          <!-- Stylized 2-Lane Street Map SVG -->
+          <div class="map-card">
+            <svg
+              id="geo-map-svg"
+              class="geo-map-svg"
+              viewBox="0 0 360 230"
+              role="img"
+              aria-label="خريطة شارع بسايدين ومحل جبن وزيتون مع دائرة الزون غير المرئي"
+            >
+              <defs>
+                <radialGradient id="zoneFill" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#a9c94a" stop-opacity="0.34" />
+                  <stop offset="68%" stop-color="#2f5e1e" stop-opacity="0.16" />
+                  <stop offset="100%" stop-color="#edb555" stop-opacity="0.32" />
+                </radialGradient>
+                <clipPath id="mapClip">
+                  <rect x="0" y="0" width="360" height="230" rx="16" />
+                </clipPath>
+              </defs>
+
+              <g clip-path="url(#mapClip)">
+                <!-- Neighborhood Background -->
+                <rect x="0" y="0" width="360" height="230" fill="#eef5dc" />
+
+                <!-- Side blocks / subtle urban grid -->
+                <rect x="14" y="16" width="96" height="58" rx="10" fill="#e3ebd2" />
+                <rect x="250" y="16" width="96" height="58" rx="10" fill="#e3ebd2" />
+                <rect x="14" y="196" width="110" height="24" rx="8" fill="#e3ebd2" />
+                <rect x="236" y="196" width="110" height="24" rx="8" fill="#e3ebd2" />
+
+                <!-- Decorative olive trees -->
+                <circle cx="34" cy="44" r="10" fill="#b8d17f" />
+                <circle cx="62" cy="36" r="8" fill="#a9c94a" opacity="0.65" />
+                <circle cx="322" cy="46" r="11" fill="#b8d17f" />
+                <circle cx="294" cy="34" r="7" fill="#a9c94a" opacity="0.65" />
+                <circle cx="48" cy="208" r="7" fill="#c7da98" />
+                <circle cx="312" cy="208" r="7" fill="#c7da98" />
+
+                <!-- Sidewalks -->
+                <rect x="0" y="84" width="360" height="14" fill="#e9dfca" />
+                <rect x="0" y="178" width="360" height="14" fill="#e9dfca" />
+
+                <!-- Two-way Asphalt Street -->
+                <rect x="0" y="98" width="360" height="80" fill="#232c1e" />
+                <!-- Edge lines -->
+                <line x1="0" y1="101" x2="360" y2="101" stroke="#fbf7ee" stroke-opacity="0.4" stroke-width="1.5" />
+                <line x1="0" y1="175" x2="360" y2="175" stroke="#fbf7ee" stroke-opacity="0.4" stroke-width="1.5" />
+                <!-- Center dashed divider -->
+                <line
+                  x1="0"
+                  y1="138"
+                  x2="360"
+                  y2="138"
+                  stroke="#edb555"
+                  stroke-opacity="0.82"
+                  stroke-width="2"
+                  stroke-dasharray="12 10"
+                />
+
+                <!-- Lane Direction Chevrons -->
+                <text x="56" y="122" fill="#fbf7ee" fill-opacity="0.52" font-size="10" font-weight="600" text-anchor="middle">السايد الأول ←</text>
+                <text x="304" y="122" fill="#fbf7ee" fill-opacity="0.52" font-size="10" font-weight="600" text-anchor="middle">←</text>
+                <text x="304" y="162" fill="#fbf7ee" fill-opacity="0.52" font-size="10" font-weight="600" text-anchor="middle">→ السايد المقابل</text>
+
+                <!-- Invisible Geofence Zone Circle -->
+                <circle
+                  id="geo-zone-pulse"
+                  class="geo-zone-pulse"
+                  cx="180"
+                  cy="64"
+                  r="104"
+                  fill="none"
+                  stroke="#a9c94a"
+                  stroke-width="2.2"
+                />
+                <circle
+                  id="geo-zone-circle"
+                  class="geo-zone-circle"
+                  cx="180"
+                  cy="64"
+                  r="104"
+                  fill="url(#zoneFill)"
+                  stroke="#2f5e1e"
+                  stroke-width="2"
+                  stroke-dasharray="6 4"
+                />
+
+                <!-- Shop Building & Label -->
+                <rect x="128" y="18" width="104" height="58" rx="12" fill="#2f5e1e" stroke="#edb555" stroke-width="2.2" />
+                <text x="180" y="42" fill="#fbf7ee" font-size="12.5" font-weight="700" text-anchor="middle">جبن وزيتون</text>
+                <text x="180" y="57" fill="#edb555" font-size="9.5" font-weight="600" text-anchor="middle">مركز الزون الذكي</text>
+
+                <!-- Shop Center Pin -->
+                <circle cx="180" cy="64" r="6" fill="#edb555" stroke="#1b2413" stroke-width="2" />
+
+                <!-- Distance Connector Line -->
+                <line
+                  id="geo-distance-line"
+                  x1="180"
+                  y1="64"
+                  x2="42"
+                  y2="158"
+                  stroke="#edb555"
+                  stroke-width="1.6"
+                  stroke-dasharray="3 3"
+                  opacity="0.82"
+                />
+
+                <!-- Radius Tag inside map -->
+                <g transform="translate(180 206)">
+                  <rect x="-58" y="-11" width="116" height="22" rx="11" fill="#1b2413" fill-opacity="0.92" />
+                  <text id="map-radius-badge" x="0" y="4" fill="#edb555" font-size="10.5" font-weight="700" text-anchor="middle">نطاق الزون: 200m</text>
+                </g>
+
+                <!-- Moving Customer Marker on Opposite Lane -->
+                <g id="geo-customer-group" transform="translate(42 158)">
+                  <circle cx="0" cy="0" r="17" fill="#edb555" fill-opacity="0.26" class="customer-halo" />
+                  <rect x="-15" y="-9.5" width="30" height="19" rx="7" fill="#fbf7ee" stroke="#1b2413" stroke-width="2" />
+                  <rect x="-6" y="-6" width="12" height="12" rx="3" fill="#2f5e1e" />
+                  <circle cx="10.5" cy="-4.5" r="1.8" fill="#edb555" />
+                  <circle cx="10.5" cy="4.5" r="1.8" fill="#edb555" />
+                  <g transform="translate(0 -23)">
+                    <rect x="-24" y="-9" width="48" height="17" rx="8.5" fill="#234816" stroke="#edb555" stroke-width="1.1" />
+                    <text x="0" y="3" fill="#fbf7ee" font-size="9" font-weight="700" text-anchor="middle">الزبون</text>
+                  </g>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Live Telemetry Row -->
+          <div class="geo-status-row">
+            <div class="telemetry-pill">
+              <span class="telemetry-label">المسافة</span>
+              <strong id="geo-distance-text" class="telemetry-val" dir="ltr">350m</strong>
+            </div>
+            <div id="geo-status-pill" class="zone-status is-outside" aria-live="polite">خارج الزون</div>
+            <button
+              type="button"
+              id="btn-sound-toggle"
+              class="sound-toggle"
+              aria-pressed="true"
+              title="تشغيل أو كتم صوت الإشعار"
+            >
+              <span id="sound-icon" aria-hidden="true">🔊</span>
+              <span id="sound-label">الصوت</span>
+            </button>
+          </div>
+
+          <p id="geo-lane-hint" class="geo-lane-hint" hidden>
+            تنبيه: حجم الزون صغير ما يغطي السايد المقابل — كبّره فوق 185m حتى يصيد المارّين!
+          </p>
+
+          <!-- Sliders & Drive Action -->
+          <section class="surface-card controls-card">
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="geo-radius-slider" class="slider-label">حجم الزون غير المرئي</label>
+                <strong id="geo-radius-value" class="slider-value" dir="ltr">200m</strong>
+              </div>
+              <input
+                id="geo-radius-slider"
+                class="range-input"
+                type="range"
+                min="100"
+                max="350"
+                step="10"
+                value="200"
+              />
+              <div class="slider-scale" dir="ltr">
+                <span>100m</span>
+                <span>225m</span>
+                <span>350m</span>
+              </div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="geo-pos-slider" class="slider-label">موقع الزبون بالشارع</label>
+                <strong id="geo-pos-value" class="slider-value" dir="ltr">6%</strong>
+              </div>
+              <input
+                id="geo-pos-slider"
+                class="range-input"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="6"
+              />
+              <div class="slider-scale">
+                <span>بداية الشارع</span>
+                <span>كبال المحل</span>
+                <span>نهاية الشارع</span>
+              </div>
+            </div>
+
+            <button type="button" id="btn-simulate-drive" class="btn btn-gold btn-full">
+              <span>جرّب مرور الزبون بالشارع</span>
+            </button>
+          </section>
+
+          <!-- Editable Notification Message -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <h3 class="surface-title">نص إشعار شاشة القفل</h3>
+              <button type="button" id="btn-reset-msg" class="link-btn">نص تلقائي حسب الأختام</button>
+            </div>
+            <textarea
+              id="geo-msg-input"
+              class="msg-textarea"
+              rows="2"
+              maxlength="140"
+              placeholder="اكتب رسالة العرض اللي تريدها توصل للزبون..."
+            ></textarea>
+            <div class="preset-chips" aria-label="رسائل جاهزة سريعة">
+              <button type="button" class="chip-btn" data-preset="breakfast">فطور جاهز</button>
+              <button type="button" class="chip-btn" data-preset="discount">خصم سريع</button>
+              <button type="button" class="chip-btn" data-preset="tea">جاي مجاني</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- TAB 3: Cashier Panel -->
+        <section id="panel-cashier" class="tab-panel" role="tabpanel" aria-labelledby="tab-cashier" hidden>
+          <div class="cashier-header">
+            <img
+              src="assets/logo.png"
+              alt="شعار جبن وزيتون"
+              class="brand-logo brand-logo--cashier"
+              width="46"
+              height="46"
+            />
+            <div class="geo-intro">
+              <h2 class="section-heading">لوحة الكاشير السريعة</h2>
+              <p class="section-copy">مصممة للاستخدام بإيد وحدة — اختم أو اصرف الهدية بثانية.</p>
+            </div>
+          </div>
+
+          <!-- Active Customer Banner -->
+          <section class="active-customer-card">
+            <div class="active-customer-top">
+              <div>
+                <span class="active-tag">الزبون الحالي</span>
+                <h3 id="cashier-active-name" class="active-name">أحمد العاني</h3>
+                <span id="cashier-active-phone" class="active-phone" dir="ltr">0770 ••• ••••</span>
+              </div>
+              <div class="active-count-box">
+                <strong id="cashier-active-count" dir="ltr">4 / 6</strong>
+                <span id="cashier-active-status">زيارات</span>
+              </div>
+            </div>
+            <div id="cashier-mini-dots" class="mini-dots" aria-hidden="true"></div>
+          </section>
+
+          <!-- Big One-Hand Cashier Actions -->
+          <div class="cashier-actions">
+            <button type="button" id="btn-cashier-stamp" class="btn btn-primary btn-xl">
+              <span>+1 ختم جديد</span>
+            </button>
+            <button type="button" id="btn-cashier-redeem" class="btn btn-redeem">
+              <span>صرف الهدية / تصفير البطاقة</span>
+            </button>
+          </div>
+
+          <!-- 3 KPI Stat Cards -->
+          <section class="kpi-grid" aria-label="إحصائيات الولاء">
+            <article class="kpi-card">
+              <strong id="kpi-active-cards" class="kpi-value" dir="ltr">148</strong>
+              <span class="kpi-label">البطاقات النشطة</span>
+            </article>
+            <article class="kpi-card">
+              <strong id="kpi-returning-week" class="kpi-value" dir="ltr">37</strong>
+              <span class="kpi-label">زبائن رجعوا هالأسبوع</span>
+            </article>
+            <article class="kpi-card kpi-card-gold">
+              <strong id="kpi-rewards-redeemed" class="kpi-value" dir="ltr">24</strong>
+              <span class="kpi-label">هدايا مصروفة</span>
+            </article>
+          </section>
+
+          <!-- Recent Customers List -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <h3 class="surface-title">آخر الزبائن المسجلين</h3>
+              <span class="surface-badge">اضغط للاختيار أو +1</span>
+            </div>
+            <ul id="cashier-customer-list" class="customer-list"></ul>
+          </section>
+        </section>
+      </main>
+
+      <!-- Bottom Navigation Switcher -->
+      <nav class="tab-bar" role="tablist" aria-label="أقسام التطبيق">
+        <button
+          type="button"
+          id="tab-pass"
+          class="tab-btn is-active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-pass"
+          data-tab="pass"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="3" />
+            <line x1="2" y1="10" x2="22" y2="10" />
+            <line x1="6" y1="15" x2="10" y2="15" />
+          </svg>
+          <span>بطاقة الزبون</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-geo"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-geo"
+          data-tab="geo"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
+            <circle cx="12" cy="11" r="2.2" />
+          </svg>
+          <span>محاكي الزون</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-cashier"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-cashier"
+          data-tab="cashier"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <path d="M7 9h10" />
+            <path d="M7 13h4" />
+            <path d="M15 13h2" />
+            <path d="M7 16.5h4" />
+          </svg>
+          <span>لوحة الكاشير</span>
+        </button>
+      </nav>
+
+      <!-- Wallet Save Modal -->
+      <div id="wallet-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h3 id="wallet-modal-title" class="modal-title">حفظ البطاقة بمحفظة الموبايل</h3>
+            <button type="button" id="btn-close-modal" class="icon-close" aria-label="إغلاق">×</button>
+          </div>
+          <p class="modal-desc">
+            البطاقة تنضاف بنقرة وحدة مباشرة إلى <strong>Apple Wallet</strong> أو <strong>Google Wallet</strong> — بدون تحميل أي تطبيق جديد، وبدون حساب أو كلمة مرور.
+          </p>
+          <ul class="wallet-perks">
+            <li>تحديث الأختام تلقائياً بعد كل طلب عند الكاشير.</li>
+            <li>إشعار تلقائي على شاشة القفل عندما يمر الزبون ضمن الزون.</li>
+            <li>تشتغل على آيفون وأندرويد بسلاسة وبحجم خفيف جداً.</li>
+          </ul>
+          <div class="wallet-buttons">
+            <button type="button" class="btn wallet-apple" data-wallet="Apple Wallet">
+              <span>إضافة إلى Apple Wallet</span>
+            </button>
+            <button type="button" class="btn wallet-google" data-wallet="Google Wallet">
+              <span>إضافة إلى Google Wallet</span>
+            </button>
+          </div>
+          <p class="modal-note">
+            هذه نسخة عرض تفاعلية: في النسخة الرسمية تُوقّع البطاقات رقمياً وتُربط مباشرة بالنظام.
+          </p>
+        </div>
+      </div>
+
+      <!-- Brief Toast Feedback -->
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+  </div>
+</body>
+</html>
