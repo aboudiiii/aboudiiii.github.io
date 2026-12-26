@@ -41,11 +41,11 @@ section{scroll-margin-top:60px;padding-top:30px}section h2{font-size:30px;margin
 .photo .it:first-child:nth-last-child(odd){grid-column:1/-1}.photo .it:first-child:nth-last-child(odd) img{aspect-ratio:16/10}
 /* list: قائمة كافيه بدون صور */
 .list section{display:grid;gap:4px 36px}.list h2{font-size:42px;color:var(--accent2)}
-.list .it{padding:13px 0;border-bottom:1.5px solid var(--line)}.list .it img{width:100%;max-height:250px;object-fit:cover;border-radius:120px;margin-bottom:12px;display:block}
+.list .it{padding:13px 0;border-bottom:1.5px solid var(--line)}.list .it:has(img){display:grid;grid-template-columns:104px 1fr;column-gap:16px;align-items:center}.list .it img{width:104px;height:104px;object-fit:cover;border-radius:50%;grid-row:1/span 4;align-self:start}
 @media(min-width:700px){.list section{grid-template-columns:200px 1fr}}
 /* tiles: أكلات سريعة، السعر هو البطل */
 .tiles h1{font-size:clamp(46px,15vw,92px);line-height:1.05}.tiles h2{font-size:40px}.tiles .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
-.tiles .it{background:var(--card);padding:16px 18px;border-radius:14px;display:flex;flex-direction:column}.tiles .x{flex:1}.tiles h3{font-size:22px;font-family:var(--head);font-weight:400}.tiles .pr{font-family:var(--head);font-size:27px;font-weight:400}
+.tiles .it{background:var(--card);padding:16px 18px;border-radius:14px;display:flex;flex-direction:column}.tiles .it{overflow:hidden}.tiles .it img{width:calc(100% + 36px);margin:-16px -18px 12px;aspect-ratio:16/10;object-fit:cover;display:block}.tiles .x{flex:1}.tiles h3{font-size:22px;font-family:var(--head);font-weight:400}.tiles .pr{font-family:var(--head);font-size:27px;font-weight:400}
 #none{text-align:center;color:var(--mute);padding:40px 0}
 #bar{position:fixed;bottom:14px;inset-inline:16px;max-width:784px;margin:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:16px 20px;font-weight:800;display:flex;justify-content:space-between;z-index:6}
 dialog{background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:18px;width:min(94vw,480px);padding:22px}dialog::backdrop{background:#000a}
@@ -93,7 +93,7 @@ function draw(){
  document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';document.body.className=C.layout;
  $('nm').textContent=f(C,'name');$('inf').textContent=f(C,'info');$('lang').textContent=L==='ar'?'EN':'عربي';$('lang').setAttribute('aria-label',L==='ar'?'English':'العربية');
  $('q').placeholder=t('q');$('q').setAttribute('aria-label',t('q'));
- $('demo').hidden=$('cta').hidden=!C.demo;$('dm').textContent=t('demo');$('cta').textContent=t('cta');$('cta').href='https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent('مرحباً، شفت نموذج «'+C.nameAr+'» وأريد منيو مثله لمطعمي');
+ $('demo').hidden=$('cta').hidden=!C.demo;$('dm').textContent=f(C,'demo')||t('demo');$('cta').textContent=f(C,'cta')||t('cta');$('cta').href='https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent(C.ctaMsg||'مرحباً، شفت نموذج «'+C.nameAr+'» وأريد منيو مثله لمطعمي');
  $('sm').replaceChildren(...(C.samples||[]).map(s=>{const a=el('a','',nm(s));a.href=s.url;if(s.slug===C.slug)a.setAttribute('aria-current','page');return a}));
  const q=norm($('q').value.trim()),shown=[];
  $('menu').replaceChildren(...C.categories.flatMap(c=>{const its=C.items.flatMap((o,i)=>o.cat===c.id&&(!q||norm([o.ar,o.en,o.descAr,o.descEn].join(' ')).includes(q))?[item(o,i)]:[]);if(!its.length)return[];shown.push(c);const s=el('section');s.id='c-'+c.id;const g=el('div','g');g.append(...its);s.append(el('h2','',nm(c)),g);return[s]}));
