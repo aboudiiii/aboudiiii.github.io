@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كافيه ظل النخيل | المنيو</title>
+<meta name="description" content="قهوة وحلويات وقعدة هادية"><meta name="theme-color" content="#dfe9e6"><link rel="canonical" href="https://aboudiiii.github.io/menu-demo/cafe/"><meta property="og:title" content="كافيه ظل النخيل | المنيو"><meta property="og:description" content="قهوة وحلويات وقعدة هادية"><meta property="og:url" content="https://aboudiiii.github.io/menu-demo/cafe/"><meta property="og:image" content="https://aboudiiii.github.io/menu-demo/cafe/img/iced-latte-mint.jpg"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@700&amp;family=IBM+Plex+Sans+Arabic:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dfe9e6;--card:#eef4f2;--ink:#1d2f4a;--mute:#475a70;--line:#b3c6c4;--accent:#1d2f4a;--on:#ffffff;--accent2:#9a3558;--head:"Reem Kufi";--body:"IBM Plex Sans Arabic"}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body),system-ui,sans-serif;padding-bottom:110px;line-height:1.6}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}a{color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}[hidden]{display:none!important}
+.w{max-width:820px;margin:auto;padding:0 18px}
+#demo{background:var(--ink);color:var(--bg);font-size:14px}
+#demo .w{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;justify-content:center}
+#dm{flex-basis:100%;text-align:center;padding-top:8px}#demo a{padding:10px 2px;font-weight:700}#demo a[aria-current]{text-decoration:none;opacity:.7}
+.hero{padding:30px 0 20px;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+h1,h2,.big{font-family:var(--head),var(--body),sans-serif;line-height:1.25;margin:0}
+h1{font-size:clamp(32px,9vw,54px)}.hero p{margin:8px 0 0;color:var(--mute)}
+#lang{min-width:48px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;font-weight:700}
+.act{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.act a{min-height:44px;display:flex;align-items:center;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;text-decoration:none;font-weight:700;font-size:15px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1.5px solid var(--line)}
+#cats{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none}
+#cats a{min-height:52px;display:flex;align-items:center;white-space:nowrap;text-decoration:none;font-weight:700;color:var(--mute);border-bottom:4px solid transparent}
+#cats a[aria-current]{color:var(--ink);border-color:var(--accent)}
+#q{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:18px;font-size:16px}#q::placeholder{color:var(--mute);opacity:1}
+section{scroll-margin-top:60px;padding-top:30px}section h2{font-size:30px;margin-bottom:14px}
+.it h3{font-size:18px;margin:0;line-height:1.4}.it p{margin:3px 0 0;color:var(--mute);font-size:15px}
+.pr{font-weight:800;white-space:nowrap}.bd{font-size:13px;font-weight:700;background:var(--accent);color:var(--on);border-radius:5px;padding:2px 8px;display:inline-block;margin-bottom:6px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-top:8px}
+.add{min-height:44px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--on);font-weight:800}
+.qty{display:flex;align-items:center;gap:10px}.sq{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line);font-weight:800;font-size:19px}
+.off{opacity:.6}
+/* photo: مطاعم عدها صور */
+.photo .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:26px 20px}
+.photo .it img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px 4px 44px 4px;display:block;margin-bottom:12px}
+.photo .it:first-child:nth-last-child(odd){grid-column:1/-1}.photo .it:first-child:nth-last-child(odd) img{aspect-ratio:16/10}
+/* list: قائمة كافيه بدون صور */
+.list section{display:grid;gap:4px 36px}.list h2{font-size:42px;color:var(--accent2)}
+.list .it{padding:13px 0;border-bottom:1.5px solid var(--line)}.list .it img{width:100%;max-height:250px;object-fit:cover;border-radius:120px;margin-bottom:12px;display:block}
+@media(min-width:700px){.list section{grid-template-columns:200px 1fr}}
+/* tiles: أكلات سريعة، السعر هو البطل */
+.tiles h1{font-size:clamp(46px,15vw,92px);line-height:1.05}.tiles h2{font-size:40px}.tiles .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.tiles .it{background:var(--card);padding:16px 18px;border-radius:14px;display:flex;flex-direction:column}.tiles .x{flex:1}.tiles h3{font-size:22px;font-family:var(--head);font-weight:400}.tiles .pr{font-family:var(--head);font-size:27px;font-weight:400}
+#none{text-align:center;color:var(--mute);padding:40px 0}
+#bar{position:fixed;bottom:14px;inset-inline:16px;max-width:784px;margin:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:16px 20px;font-weight:800;display:flex;justify-content:space-between;z-index:6}
+dialog{background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:18px;width:min(94vw,480px);padding:22px}dialog::backdrop{background:#000a}
+.ln{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1.5px solid var(--line)}
+label{display:block;font-size:15px;margin-top:12px;color:var(--mute)}dialog input{width:100%;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:11px;margin-top:4px;font-size:16px}
+.go{display:block;text-align:center;text-decoration:none;background:#25d366;color:#06240f;border-radius:12px;padding:15px;font-weight:800;margin-top:18px}
+.two{display:flex}.two button{flex:1;min-height:48px;margin-top:6px;color:var(--mute);font-weight:700}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="demo" hidden><div class="w"><span id="dm"></span><span id="sm" style="display:contents"></span></div></div>
+<header class="w"><div class="hero"><div><h1 id="nm"></h1><p id="inf"></p></div><button id="lang"></button></div>
+<div class="act"><a id="call" target="_blank" rel="noopener"></a><a id="bill" target="_blank" rel="noopener"></a></div></header>
+<nav><div class="w" id="cats"></div></nav>
+<main class="w"><input id="q" type="search"><div id="menu"></div><p id="none" hidden></p>
+<a class="go" id="cta" target="_blank" rel="noopener" style="margin-top:40px" hidden></a></main>
+<button id="bar" hidden><span id="cnt"></span><span id="tot"></span></button>
+<dialog id="dlg" aria-labelledby="dt"><div class="big" id="dt" style="font-size:28px"></div><div id="lines"></div><div class="ln"><b id="tl"></b><b class="pr" id="dtot"></b></div>
+<label><span id="tbl"></span><input id="table" maxlength="30"></label><label><span id="ntl"></span><input id="note" maxlength="200"></label>
+<a class="go" id="send" target="_blank" rel="noopener"></a><div class="two"><button id="close"></button><button id="clear"></button></div></dialog>
+<script>
+const C={"slug":"cafe","nameAr":"كافيه ظل النخيل","nameEn":"Palm Shade Cafe","infoAr":"قهوة وحلويات وقعدة هادية","infoEn":"Coffee, sweets and a quiet seat","layout":"list","whatsapp":"UQ4U","baseUrl":"https://aboudiiii.github.io/menu-demo/cafe/","tables":6,"demo":true,"samples":[{"slug":"demo","ar":"مطعم عراقي","en":"Iraqi restaurant","url":"https://aboudiiii.github.io/menu-demo/"},{"slug":"cafe","ar":"كافيه","en":"Cafe","url":"https://aboudiiii.github.io/menu-demo/cafe/"},{"slug":"fast","ar":"أكلات سريعة","en":"Fast food","url":"https://aboudiiii.github.io/menu-demo/fast/"}],"theme":{"bg":"#dfe9e6","card":"#eef4f2","ink":"#1d2f4a","mute":"#475a70","line":"#b3c6c4","accent":"#1d2f4a","on":"#ffffff","accent2":"#9a3558","head":"Reem Kufi","body":"IBM Plex Sans Arabic"},"categories":[{"id":"hot","ar":"قهوة حارة","en":"Hot coffee"},{"id":"cold","ar":"بارد","en":"Cold"},{"id":"tea","ar":"جاي","en":"Tea"},{"id":"sweet","ar":"حلويات","en":"Sweets"}],"items":[{"cat":"hot","ar":"إسبريسو","en":"Espresso","descAr":"","descEn":"","available":true,"price":2500},{"cat":"hot","ar":"كابتشينو","en":"Cappuccino","descAr":"","descEn":"","available":true,"variants":[{"ar":"وسط","en":"Medium","price":4000},{"ar":"كبير","en":"Large","price":5000}]},{"cat":"hot","ar":"سبانش لاتيه","en":"Spanish latte","descAr":"إسبريسو ويا حليب مكثف محلى","descEn":"Espresso with sweet condensed milk","available":true,"badgeAr":"الأكثر طلباً","badgeEn":"Most ordered","variants":[{"ar":"وسط","en":"Medium","price":4500},{"ar":"كبير","en":"Large","price":5500}]},{"cat":"hot","ar":"قهوة تركية","en":"Turkish coffee","descAr":"سادة أو وسط أو حلوة، اكتبها بالملاحظات","descEn":"Tell us how sweet in the notes","available":true,"price":3000},{"cat":"cold","ar":"سبانش لاتيه مثلج","en":"Iced Spanish latte","descAr":"","descEn":"","available":true,"img":"img/iced-latte-mint.jpg","variants":[{"ar":"وسط","en":"Medium","price":5000},{"ar":"كبير","en":"Large","price":6000}]},{"cat":"cold","ar":"ليمون ونعناع","en":"Mint lemonade","descAr":"معصور وقت الطلب","descEn":"Squeezed to order","available":true,"price":4000},{"cat":"cold","ar":"موهيتو رمان","en":"Pomegranate mojito","descAr":"","descEn":"","available":true,"price":5000},{"cat":"tea","ar":"استكان جاي مهيل","en":"Cardamom tea","descAr":"","descEn":"","available":true,"img":"img/iraqi-chai.jpg","price":1000},{"cat":"tea","ar":"نومي بصرة","en":"Dried lime tea","descAr":"","descEn":"","available":true,"price":1500},{"cat":"sweet","ar":"كيكة التمر","en":"Date cake","descAr":"تنقدم دافية ويا صوص الكراميل","descEn":"Served warm with caramel sauce","available":true,"price":4500},{"cat":"sweet","ar":"تشيز كيك","en":"Cheesecake","descAr":"","descEn":"","available":true,"price":5500},{"cat":"sweet","ar":"كليجة","en":"Kleicha","descAr":"ثلاث حبات، تمر أو جوز","descEn":"Three pieces, date or walnut","available":true,"price":2500}]};
+const T={ar:{q:'ابحث بالمنيو',add:'أضف',off:'خلص اليوم',none:'ماكو صنف بهذا الاسم. جرّب كلمة ثانية.',view:'عرض الطلب',dt:'طلبك',tot:'المجموع',tb:'رقم الطاولة أو «توصيل»',nt:'ملاحظات',send:'إرسال الطلب على واتساب',close:'رجوع للمنيو',clear:'مسح الطلب',cur:' د.ع',demo:'مطعم تجريبي من 68sop. شوف نموذج:',cta:'أريد منيو مثل هذا لمطعمي',more:'زيادة',less:'تنقيص',call:'نادي الكابتن',bill:'اطلب الحساب'},
+en:{q:'Search the menu',add:'Add',off:'Sold out today',none:'No dish by that name. Try another word.',view:'View order',dt:'Your order',tot:'Total',tb:'Table number or "delivery"',nt:'Notes',send:'Send order on WhatsApp',close:'Back to menu',clear:'Clear order',cur:' IQD',demo:'Demo restaurant by 68sop. See a sample:',cta:'I want a menu like this',more:'More',less:'Less',call:'Call the waiter',bill:'Ask for the bill'}};
+const $=i=>document.getElementById(i),key='order:'+C.slug;let L='ar',cart=new Map();
+const opts=o=>o.variants||[{price:o.price}],P=k=>{const[i,v]=k.split(':'),o=C.items[i];return o&&o.available!==false&&opts(o)[v]?{o,v:opts(o)[v]}:null};
+try{cart=new Map(JSON.parse(sessionStorage.getItem(key)||'[]').filter(([k,n])=>P(k)&&n>0))}catch{}
+const t=k=>T[L][k],f=(o,k)=>L==='ar'?o[k+'Ar']:(o[k+'En']||o[k+'Ar']),nm=o=>L==='ar'?o.ar:(o.en||o.ar),money=n=>n.toLocaleString('en-US')+t('cur');
+const wa=m=>'https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent((C.demo?'(تجربة) ':'')+m);
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const norm=s=>(s||'').toLowerCase().replace(/[\u064B-\u0652]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+const pics={},pic=i=>{if(!pics[i]){const m=el('img');m.loading='lazy';m.src=C.items[i].img;pics[i]=m}return pics[i]};
+const total=()=>[...cart].reduce((s,[k,n])=>s+P(k).v.price*n,0),full=(k,ar)=>{const{o,v}=P(k),g=x=>ar?x.ar:nm(x);return g(o)+(v.ar?' ('+g(v)+')':'')};
+function set(k,d){const n=(cart.get(k)||0)+d;n>0?cart.set(k,n):cart.delete(k);try{sessionStorage.setItem(key,JSON.stringify([...cart]))}catch{}draw();document.querySelector('[data-k="'+k+'"]')?.focus({preventScroll:true})}
+function item(o,i){
+ const off=o.available===false,a=el('article','it'+(off?' off':''));if(o.img){pic(i).alt=nm(o);a.append(pic(i))}
+ const x=el('div','x');if(f(o,'badge'))x.append(el('span','bd',f(o,'badge')));x.append(el('h3','',nm(o)));if(f(o,'desc'))x.append(el('p','',f(o,'desc')));a.append(x);
+ opts(o).forEach((v,vi)=>{const k=i+':'+vi,r=el('div','opt'),label=nm(o)+(v.ar?' '+nm(v):'');r.append(el('span','pr',(v.ar?nm(v)+'  ':'')+money(v.price)));
+  if(off)r.append(el('b','',t('off')));
+  else if(!cart.has(k)){const b=el('button','add',t('add'));b.dataset.k=k;b.setAttribute('aria-label',t('add')+' '+label);b.onclick=()=>set(k,1);r.append(b)}
+  else{const g=el('div','qty'),m=el('button','sq','−'),p=el('button','sq','+');m.setAttribute('aria-label',t('less')+' '+label);p.setAttribute('aria-label',t('more')+' '+label);p.dataset.k=k;m.onclick=()=>set(k,-1);p.onclick=()=>set(k,1);g.append(m,el('b','',cart.get(k)),p);r.append(g)}
+  a.append(r)});return a}
+function draw(){
+ document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';document.body.className=C.layout;
+ $('nm').textContent=f(C,'name');$('inf').textContent=f(C,'info');$('lang').textContent=L==='ar'?'EN':'عربي';$('lang').setAttribute('aria-label',L==='ar'?'English':'العربية');
+ $('q').placeholder=t('q');$('q').setAttribute('aria-label',t('q'));
+ $('demo').hidden=$('cta').hidden=!C.demo;$('dm').textContent=t('demo');$('cta').textContent=t('cta');$('cta').href='https://wa.me/'+C.whatsapp+'?text='+encodeURIComponent('مرحباً، شفت نموذج «'+C.nameAr+'» وأريد منيو مثله لمطعمي');
+ $('sm').replaceChildren(...(C.samples||[]).map(s=>{const a=el('a','',nm(s));a.href=s.url;if(s.slug===C.slug)a.setAttribute('aria-current','page');return a}));
+ const q=norm($('q').value.trim()),shown=[];
+ $('menu').replaceChildren(...C.categories.flatMap(c=>{const its=C.items.flatMap((o,i)=>o.cat===c.id&&(!q||norm([o.ar,o.en,o.descAr,o.descEn].join(' ')).includes(q))?[item(o,i)]:[]);if(!its.length)return[];shown.push(c);const s=el('section');s.id='c-'+c.id;const g=el('div','g');g.append(...its);s.append(el('h2','',nm(c)),g);return[s]}));
+ $('cats').replaceChildren(...shown.map(c=>{const a=el('a','',nm(c));a.href='#c-'+c.id;return a}));spy();
+ $('none').hidden=shown.length>0;$('none').textContent=t('none');
+ $('bar').hidden=!cart.size;$('cnt').textContent=t('view')+' ('+[...cart.values()].reduce((a,b)=>a+b,0)+')';$('tot').textContent=$('dtot').textContent=money(total());
+ for(const[i,k]of[['dt','dt'],['tl','tot'],['tbl','tb'],['ntl','nt'],['send','send'],['close','close'],['clear','clear'],['call','call'],['bill','bill']])$(i).textContent=t(k);
+ $('lines').replaceChildren(...[...cart].map(([k,n])=>{const d=el('div','ln');d.append(el('span','',n+' × '+full(k)),el('span','pr',money(P(k).v.price*n)));return d}));link()}
+function link(){const tb=$('table').value.trim(),nt=$('note').value.trim(),at=tb?'طاولة '+tb:'طاولة غير محددة';
+ $('call').href=wa(at+' تريد الكابتن');$('bill').href=wa(at+' تطلب الحساب');
+ $('send').href=wa(['طلب جديد - '+C.nameAr,tb&&'الطاولة: '+tb,...[...cart].map(([k,n])=>n+' × '+full(k,true)+' = '+(P(k).v.price*n).toLocaleString('en-US')),'المجموع: '+total().toLocaleString('en-US')+' د.ع',nt&&'ملاحظات: '+nt].filter(Boolean).join('\n'))}
+function spy(){const s=[...document.querySelectorAll('section')];if(!s.length)return;const on=(innerHeight+scrollY>=document.body.scrollHeight-4&&scrollY>0)?s.at(-1):s.filter(x=>x.getBoundingClientRect().top<130).at(-1)||s[0];
+ for(const a of $('cats').children){const y=a.hash==='#'+on.id;if(y&&!a.hasAttribute('aria-current')){a.setAttribute('aria-current','true');const b=$('cats');b.scrollBy({left:a.getBoundingClientRect().left+a.offsetWidth/2-innerWidth/2})}else if(!y)a.removeAttribute('aria-current')}}
+$('table').value=(new URLSearchParams(location.search).get('t')||'').slice(0,30);addEventListener('scroll',spy,{passive:true});
+$('q').oninput=draw;$('table').oninput=$('note').oninput=link;$('lang').onclick=()=>{L=L==='ar'?'en':'ar';draw()};
+$('bar').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close();$('clear').onclick=()=>{cart.clear();try{sessionStorage.removeItem(key)}catch{}$('dlg').close();draw()};draw();
+</script>
+</body></html>
