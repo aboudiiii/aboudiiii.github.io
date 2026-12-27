@@ -649,6 +649,30 @@
     .laptop::after { content:""; position:absolute; top:100%; left:-4%; right:-4%; height:16px; background:linear-gradient(#cfd8d6,#8a9896); border-radius:0 0 14px 14px; }
     .laptop .screen { border-radius:6px; }
     @media (min-width:1000px) { .steps { grid-template-columns:repeat(4,1fr); } .step { flex-direction:column; } }
+
+    .price { margin-top:16px; padding-top:12px; border-top:1px solid var(--border); }
+    .card .price { color:var(--text); }
+    .price b { color:var(--accent); font-size:1.2rem; white-space:nowrap; }
+    .price-note { margin-top:18px; text-align:center; color:var(--text-muted); font-size:.88rem; }
+    .trust-box { display:flex; flex-wrap:wrap; gap:28px; align-items:center; justify-content:center; }
+    .trust-box > div { flex:1 1 320px; }
+    .me { width:180px; height:180px; border-radius:50%; object-fit:cover; border:4px solid var(--accent); }
+    .stand { display:grid; gap:8px; justify-items:center; text-align:center; background:#fff; border:3px solid #0c2625; border-radius:20px; padding:18px; width:264px; max-width:100%; }
+    .stand strong { font-size:1.25rem; line-height:1.4; overflow-wrap:anywhere; }
+    .stand span { font-weight:700; }
+    .stand em { font-style:normal; font-size:.75rem; opacity:.65; }
+    .stand .qr { max-width:100%; }
+    .qr-box label { display:block; font-weight:700; margin:16px 0 8px; }
+    .stand-form { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+    .stand-form input { font:600 1rem 'Cairo',sans-serif; padding:10px 14px; border-radius:10px; border:2px solid #0c2625; background:#fff; color:#0c2625; min-width:0; flex:1 1 180px; }
+    .stand-form .btn { background:#0c2625; color:#f7f1e1; padding:10px 18px; }
+    .lang { font:700 .85rem 'Cairo',sans-serif; color:var(--text); background:none; border:1px solid var(--border); border-radius:999px; padding:7px 13px; cursor:pointer; }
+    .brand { margin-inline-end:auto; }
+    @media (min-width:720px) { .nav-links { margin-inline-end:auto; } }
+    [dir=ltr] .faq-q { text-align:left; }
+    [dir=ltr] .demo-link span[aria-hidden] { transform:scaleX(-1); }
+    @media (min-width:860px) { [dir=ltr] .qr-box { text-align:left; } }
+    @media print { body * { visibility:hidden; } .stand, .stand * { visibility:visible; } .js .reveal { transform:none; opacity:1; } .stand { position:fixed; top:20mm; left:0; right:0; margin:auto; } .qr::after { display:none; } }
   </style>
 </head>
 <body>
@@ -663,10 +687,11 @@
         <a href="#services">الخدمات</a>
         <a href="#work">أعمالي</a>
         <a href="#steps">شلون نشتغل</a>
-        <a href="#trust">ليش تثق بيّ</a>
+        <a href="#trust">منو أني</a>
         <a href="#faq">أسئلة شائعة</a>
       </nav>
       <a href="https://wa.me/UQ4U?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D8%B9%D8%A8%D9%88%D8%AF%D9%8A%D8%8C%20%D8%B4%D9%81%D8%AA%20%D8%B5%D9%81%D8%AD%D8%AA%D9%83%20%D9%88%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A3%D8%B3%D8%A3%D9%84%20%D8%B9%D9%86%20%D8%AE%D8%AF%D9%85%D8%A7%D8%AA%D9%83" target="_blank" rel="noopener noreferrer" class="nav-cta">راسلني واتساب</a>
+      <button id="lang" class="lang" type="button" lang="en">EN</button>
     </div>
   </header>
 
@@ -708,10 +733,10 @@
         <div class="section-head reveal">
           <span class="section-kicker">الخدمات</span>
           <h2>شنو أكدر أقدم لمحلك؟</h2>
-          <p>ثلاث خدمات واضحة تساعدك ترتب طلباتك وتسهّل تواصل الزبائن وياك.</p>
+          <p>أربع خدمات واضحة تساعدك ترتب طلباتك وتسهّل تواصل الزبائن وياك.</p>
         </div>
 
-        <div class="grid grid-3">
+        <div class="grid grid-2">
           <article class="card reveal">
             <div class="icon-box" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -725,6 +750,7 @@
               <li>إرسال الطلب مباشرة على واتساب</li>
               <li>زر لطلب الكابتن وزر لطلب الحساب</li>
             </ul>
+            <p class="price"><b>25,000 د.ع</b> بالشهر، أو 200,000 بالسنة</p>
             <a class="demo-link" style="margin-top:18px" href="https://wa.me/UQ4U?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D8%B9%D8%A8%D9%88%D8%AF%D9%8A%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D9%85%D9%86%D9%8A%D9%88%20%D8%A5%D9%84%D9%83%D8%AA%D8%B1%D9%88%D9%86%D9%8A%20%D8%A8%D8%A7%D9%84%D9%80QR%20%D9%84%D9%85%D8%AD%D9%84%D9%8A" target="_blank" rel="noopener noreferrer"><span>اسأل عن هاي الخدمة</span><span aria-hidden="true">←</span></a>
           </article>
 
@@ -741,6 +767,7 @@
               <li>ترتيب واضح للمنتجات والصفحات</li>
               <li>ربط مباشر بأزرار التواصل وواتساب</li>
             </ul>
+            <p class="price">موقع تعريفي من <b>150,000 د.ع</b><br>متجر إلكتروني من <b>350,000 د.ع</b></p>
             <a class="demo-link" style="margin-top:18px" href="https://wa.me/UQ4U?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D8%B9%D8%A8%D9%88%D8%AF%D9%8A%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D9%85%D9%88%D9%82%D8%B9%20%D8%A3%D9%88%20%D9%85%D8%AA%D8%AC%D8%B1%20%D8%A5%D9%84%D9%83%D8%AA%D8%B1%D9%88%D9%86%D9%8A" target="_blank" rel="noopener noreferrer"><span>اسأل عن هاي الخدمة</span><span aria-hidden="true">←</span></a>
           </article>
 
@@ -758,9 +785,26 @@
               <li>تنسيق يناسب طريقة كلامك ويا زبائنك</li>
             </ul>
             <div class="chat"><small>مثال على الرد الآلي</small><p>تعليق: منيو</p><p>أهلاً بيك، هذا رابط المنيو مالتنا 👇</p></div>
+            <p class="price">تجهيز من <b>50,000 د.ع</b></p>
             <a class="demo-link" style="margin-top:18px" href="https://wa.me/UQ4U?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D8%B9%D8%A8%D9%88%D8%AF%D9%8A%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%B1%D8%AF%20%D8%A2%D9%84%D9%8A%20%D8%B9%D9%84%D9%89%20%D8%A5%D9%86%D8%B3%D8%AA%D8%BA%D8%B1%D8%A7%D9%85" target="_blank" rel="noopener noreferrer"><span>اسأل عن هاي الخدمة</span><span aria-hidden="true">←</span></a>
           </article>
+
+          <article class="card reveal">
+            <div class="icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5 4.8 1.3 7-6.3-3.4L5.7 21 7 14.2 2 9.4l7-.9z"/></svg>
+            </div>
+            <h3>بطاقة ولاء رقمية</h3>
+            <p>زبونك يجمع أختام بموبايله وبعد كم زيارة يحصل هدية، حتى يرجعلك مرة ثانية.</p>
+            <ul class="feature-list">
+              <li>مثال: 5 طلبات والسادسة مجاناً</li>
+              <li>بدون كارت ورقي يضيع</li>
+              <li>شكلها بألوان واسم محلك</li>
+            </ul>
+            <p class="price"><b>15,000 د.ع</b> بالشهر</p>
+            <a class="demo-link" style="margin-top:18px" href="/loyalty-demo/" target="_blank" rel="noopener"><span>جرّب النموذج التجريبي</span><span aria-hidden="true">←</span></a>
+          </article>
         </div>
+        <p class="price-note">هاي أسعار البداية، والسعر النهائي نتفق عليه قبل ما أبدي. الدومين ورسوم الأدوات الخارجية تنحسب وحدها إذا احتاجها شغلك.</p>
       </div>
     </section>
 
@@ -813,9 +857,16 @@
     <section>
       <div class="container">
         <div class="qr-box reveal">
+          <div class="stand" id="stand">
+          <strong id="standName">اسم محلك</strong>
           <div class="qr" role="img" aria-label="رمز QR يفتح منيو المطعم التجريبي"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" class="segno"><path fill="#fff" d="M0 0h33v33h-33z"/><path class="qrline" stroke="#0c2625" d="M2 2.5h7m1 0h3m3 0h3m5 0h7m-29 1h1m5 0h1m3 0h3m3 0h1m2 0h2m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m3 0h2m2 0h2m1 0h2m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m2 0h1m2 0h1m1 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h5m1 0h3m1 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h2m1 0h2m3 0h5m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h4m2 0h2m1 0h1m2 0h1m-21 1h1m3 0h1m1 0h4m3 0h2m2 0h3m1 0h5m2 0h1m-27 1h1m4 0h1m3 0h8m3 0h7m-29 1h1m1 0h1m1 0h1m1 0h1m4 0h2m2 0h2m1 0h1m1 0h1m1 0h1m5 0h1m-28 1h4m3 0h2m1 0h1m3 0h1m1 0h1m3 0h2m2 0h1m1 0h2m-29 1h1m5 0h2m1 0h2m1 0h3m2 0h1m2 0h2m1 0h1m3 0h1m-28 1h1m2 0h1m1 0h1m4 0h1m3 0h5m3 0h7m-28 1h2m1 0h3m1 0h2m3 0h3m1 0h1m2 0h2m2 0h3m1 0h1m-27 1h1m1 0h1m4 0h1m2 0h2m1 0h1m1 0h4m1 0h1m1 0h1m2 0h2m-29 1h4m2 0h2m3 0h1m1 0h1m1 0h1m1 0h1m1 0h3m5 0h1m-28 1h2m1 0h2m2 0h2m1 0h2m1 0h3m1 0h2m3 0h4m1 0h2m-23 1h1m1 0h2m1 0h1m3 0h1m2 0h1m2 0h1m1 0h2m1 0h1m1 0h1m-27 1h1m4 0h1m1 0h1m1 0h1m2 0h2m1 0h4m1 0h2m3 0h2m-29 1h2m2 0h4m1 0h1m3 0h2m1 0h3m1 0h6m2 0h1m-21 1h1m1 0h2m3 0h6m3 0h1m3 0h1m-29 1h7m1 0h1m1 0h1m1 0h5m1 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m2 0h1m1 0h1m1 0h1m3 0h2m1 0h1m3 0h1m2 0h1m-28 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m1 0h1m-28 1h1m1 0h3m1 0h1m2 0h3m1 0h6m1 0h2m6 0h1m-29 1h1m1 0h3m1 0h1m4 0h1m2 0h2m1 0h2m1 0h2m3 0h4m-29 1h1m5 0h1m5 0h4m1 0h2m1 0h2m3 0h1m1 0h2m-29 1h7m1 0h1m1 0h1m2 0h1m3 0h1m2 0h2m2 0h2m1 0h1"/></svg>
 </div>
-          <div><h2>صوّر الكود بكاميرة موبايلك</h2><p>هيچ راح يشوف زبونك المنيو وهو قاعد على الطاولة. الكود شغّال ويفتح المنيو التجريبي.</p></div>
+          <span>صوّر وشوف المنيو</span>
+          <em>نموذج تجريبي</em>
+        </div>
+          <div><h2>صوّر الكود بكاميرة موبايلك</h2><p>هيچ راح يشوف زبونك المنيو وهو قاعد على الطاولة. الكود شغّال ويفتح المنيو التجريبي.</p>
+            <label for="shop">جرّب: اكتب اسم محلك وشوف كارت الطاولة</label>
+            <div class="stand-form"><input id="shop" type="text" maxlength="28" placeholder="اسم محلك" autocomplete="off"><button id="print" class="btn btn-secondary" type="button">اطبع الكارت</button></div></div>
         </div>
       </div>
     </section>
@@ -866,10 +917,12 @@
     <section id="trust">
       <div class="container">
         <div class="trust-box reveal">
-          <span class="section-kicker">ليش تثق بيّ؟</span>
-          <h2 style="font-size: clamp(1.35rem, 4vw, 1.85rem); margin-bottom: 12px;">أشتغل بوضوح، وشغلي موجود كدامك</h2>
+          <img class="me" src="/services/me.jpg" alt="صورة عبودي" width="180" height="180" loading="lazy" decoding="async">
+          <div>
+          
+          <h2 style="font-size: clamp(1.35rem, 4vw, 1.85rem); margin-bottom: 12px;">هلا، أني عبودي</h2>
           <p style="color: var(--text-muted); margin-bottom: 18px; max-width: 680px;">
-            أني عبودي من الأنبار - العراق، طالب هندسة ذكاء اصطناعي. ما أحب أبيع كلام أو أبالغ بوعود. بدل هذا، خليتلك نماذج تجريبية وموقع حقيقي سويته بنفس الصفحة حتى تفتحهم، تجربهم، وتقرر براحتك.
+            من الأنبار، طالب هندسة ذكاء اصطناعي وعامل حر. ما أحب أبيع كلام أو أبالغ بوعود، لهذا خليتلك نماذج تجريبية وموقع حقيقي سويته حتى تجربهم وتقرر براحتك.
           </p>
           <ul class="feature-list">
             <li>تكدر تشوف وتجرب طريقة عملي قبل ما تتراسل وياي أصلاً</li>
@@ -877,6 +930,7 @@
             <li>تصميمي يركز على الموبايل أولاً لأن أغلب زبائنك يجون من إنستغرام</li>
             <li>كلامي واضح وياك من البداية بخصوص اللي أكدر أنفذه</li>
           </ul>
+          </div>
         </div>
       </div>
     </section>
@@ -916,7 +970,7 @@
               <span class="plus" aria-hidden="true">+</span>
             </button>
             <div class="faq-a">
-              <p>التفاصيل والسعر تعتمد على الخدمة اللي تحتاجها وحجم الشغل. راسلني على واتساب ونحچي بتفاصيل محلك حتى أنطيك اتفاق واضح يناسبك.</p>
+              <p>أسعار البداية مكتوبة يم كل خدمة. السعر النهائي حسب حجم شغلك، ونتفق عليه قبل ما أبدي.</p>
             </div>
           </div>
 
@@ -1027,6 +1081,31 @@
     hideBar();
     addEventListener('resize', fit);
     fit();
+
+    // Table card preview
+    const shop = document.getElementById('shop'), standName = document.getElementById('standName');
+    const blank = () => document.documentElement.lang === 'en' ? 'Your shop name' : 'اسم محلك';
+    shop.addEventListener('input', () => { standName.textContent = shop.value.trim() || blank(); });
+    document.getElementById('print').addEventListener('click', () => print());
+
+    // Arabic / English
+    const EN = {"عبودي": "Aboudi", "الخدمات": "Services", "أعمالي": "My work", "شلون نشتغل": "How it works", "منو أني": "About me", "أسئلة شائعة": "FAQ", "راسلني واتساب": "WhatsApp me", "الأنبار - العراق •": "Anbar, Iraq •", "طالب هندسة ذكاء اصطناعي": "AI engineering student", "شغلك على أرض الواقع، وأني أرتبلك": "You run the business, I set up its", "واجهته الرقمية": "digital front", "أسوي منيو إلكتروني بالـQR للمطاعم والكافيهات، مواقع ومتاجر إلكترونية، ورد آلي على رسائل وتعليقات إنستغرام. كل شي بسيط، مرتب، ويشتغل ممتاز على موبايل الزبون.": "QR menus for restaurants and cafés, websites and online stores, and Instagram auto-replies. Simple, tidy, and made for your customer's phone.", "تواصل وياي على واتساب": "Message me on WhatsApp", "جرّب النماذج بنفسك": "Try the samples", "مثال على رسالة الطلب": "Sample order message", "طلب جديد: كباب عراقي، لاتيه، برغر": "New order: Iraqi kebab, latte, burger", "شنو أكدر أقدم لمحلك؟": "What can I do for your business?", "أربع خدمات واضحة تساعدك ترتب طلباتك وتسهّل تواصل الزبائن وياك.": "Four clear services that organize your orders and make you easy to reach.", "منيو إلكتروني بالـQR": "QR digital menu", "مخصص للمطاعم والكافيهات ومحلات الوجبات السريعة، يشتغل مباشرة من متصفح موبايل الزبون.": "For restaurants, cafés and fast food. It opens straight in the customer's browser.", "الزبون يمسح الكود ويختار طلبه بسهولة": "Customers scan the code and pick their order", "إرسال الطلب مباشرة على واتساب": "The order goes straight to WhatsApp", "زر لطلب الكابتن وزر لطلب الحساب": "Call-waiter and request-bill buttons", "25,000 د.ع": "IQD 25,000", "بالشهر، أو 200,000 بالسنة": "per month, or 200,000 per year", "اسأل عن هاي الخدمة": "Ask about this service", "تصميم مواقع ومتاجر إلكترونية": "Websites and online stores", "واجهة مرتبة تعرض خدماتك أو منتجاتك بشكل احترافي وتخلي الزبون يوصلك بسرعة من الموبايل أو اللابتوب.": "A clean page that presents your services or products and lets customers reach you fast.", "تصميم متجاوب ومريح للتصفح على الموبايل": "Responsive and comfortable on phones", "ترتيب واضح للمنتجات والصفحات": "Clear product and page structure", "ربط مباشر بأزرار التواصل وواتساب": "Direct contact and WhatsApp buttons", "موقع تعريفي من": "Business website from", "150,000 د.ع": "IQD 150,000", "متجر إلكتروني من": "Online store from", "350,000 د.ع": "IQD 350,000", "الرد الآلي على إنستغرام": "Instagram auto-replies", "إعداد ردود تلقائية على رسائل وتعليقات إنستغرام حتى ما يضيع عليك استفسار أو طلب من زبون.": "Automatic replies to Instagram messages and comments, so no question or order gets lost.", "رد تلقائي على التعليقات بكلمات مفتاحية": "Keyword replies to comments", "إرسال التفاصيل مباشرة للزبون بالخاص": "Details sent to the customer by DM", "تنسيق يناسب طريقة كلامك ويا زبائنك": "Written in your own tone", "مثال على الرد الآلي": "Sample auto-reply", "تعليق: منيو": "Comment: menu", "أهلاً بيك، هذا رابط المنيو مالتنا 👇": "Welcome, here is our menu link 👇", "تجهيز من": "Setup from", "50,000 د.ع": "IQD 50,000", "بطاقة ولاء رقمية": "Digital loyalty card", "زبونك يجمع أختام بموبايله وبعد كم زيارة يحصل هدية، حتى يرجعلك مرة ثانية.": "Customers collect stamps on their phone and earn a gift, so they come back.", "مثال: 5 طلبات والسادسة مجاناً": "Example: buy 5, the 6th is free", "بدون كارت ورقي يضيع": "No paper card to lose", "شكلها بألوان واسم محلك": "In your colors, with your name", "15,000 د.ع": "IQD 15,000", "بالشهر": "per month", "جرّب النموذج التجريبي": "Try the sample", "هاي أسعار البداية، والسعر النهائي نتفق عليه قبل ما أبدي. الدومين ورسوم الأدوات الخارجية تنحسب وحدها إذا احتاجها شغلك.": "These are starting prices; we agree on the final price before I begin. Domain and third-party tool fees are extra if your project needs them.", "افتح وشوف الشغل بيدك": "Try the work yourself", "ملاحظة مهمة: روابط المنيو بالأسفل هي": "Note: the menus below are", "نماذج تجريبية": "sample demos", "سويتها حتى تجرب الفكرة وطريقة الاستخدام بنفسك، وموقع المكتبة الرقمية هو مشروع فعلي سويته.": "I built so you can try the idea. The digital library site is a real project of mine.", "مطعم": "Restaurant", "كافيه": "Café", "وجبات سريعة": "Fast food", "تلفون": "Phone", "تابلت": "Tablet", "لابتوب": "Laptop", "هذا المنيو شغّال فعلاً، مو صورة. جرّب تضيف صنف من هنا.": "This menu really works, it is not a picture. Try adding an item.", "افتح هذا المنيو بصفحة كاملة": "Open this menu full page", "موقع حقيقي": "Real website", "موقع مكتبة رقمية": "Digital library website", "موقع مكتبة رقمية سويته بنفسي، تكدر تشوف بيه طريقة ترتيبي للتصميم، الأقسام، وسهولة التصفح.": "A digital library I built. See how I handle design, sections and navigation.", "زيارة موقع المكتبة الرقمية": "Visit the library site", "اسم محلك": "Your shop name", "صوّر وشوف المنيو": "Scan to see the menu", "نموذج تجريبي": "Sample", "صوّر الكود بكاميرة موبايلك": "Scan the code with your phone", "هيچ راح يشوف زبونك المنيو وهو قاعد على الطاولة. الكود شغّال ويفتح المنيو التجريبي.": "This is how customers see your menu from their table. The code opens the sample menu.", "جرّب: اكتب اسم محلك وشوف كارت الطاولة": "Type your shop name and preview the table card", "اطبع الكارت": "Print card", "خطوات بسيطة وواضحة": "Simple, clear steps", "بدون تعقيد أو حچي زايد، نمشي سوة خطوة بخطوة.": "No fuss, one step at a time.", "تراسلني على واتساب": "Message me on WhatsApp", "تشرحلي شنو نوع محلك وشنو الخدمة اللي تحتاجها (منيو QR، موقع، أو رد آلي على إنستغرام).": "Tell me about your business and the service you need.", "نتفق على التفاصيل": "We agree on details", "تزودني باسم المحل، الأصناف أو المحتوى اللي تريده، ونتفق على الشكل المناسب والتكلفة حسب طلبك.": "Send your shop name and content, and we agree on the look and cost.", "أنفّذ وأخليك تجرّب": "I build, you test", "أجهز الشغل وأرسلك الرابط حتى تجربه بنفسك على موبايلك وتنطيني ملاحظاتك.": "I send you a link to try on your phone and give feedback.", "التسليم والتشغيل": "Delivery", "بعد ما تتأكد إن كل شي مرتب ومناسب، يصير جاهز تستخدمه ويا زبائنك مباشرة.": "Once you are happy, it is ready for your customers.", "هلا، أني عبودي": "Hi, I'm Aboudi", "من الأنبار، طالب هندسة ذكاء اصطناعي وعامل حر. ما أحب أبيع كلام أو أبالغ بوعود، لهذا خليتلك نماذج تجريبية وموقع حقيقي سويته حتى تجربهم وتقرر براحتك.": "I'm from Anbar, an AI engineering student and freelancer. I don't like big promises, so I put sample demos and a real website here for you to try and judge yourself.", "تكدر تشوف وتجرب طريقة عملي قبل ما تتراسل وياي أصلاً": "Try my work before you even message me", "التواصل مباشر وياي شخصياً على واتساب بدون وسطاء": "You talk to me directly, no middlemen", "تصميمي يركز على الموبايل أولاً لأن أغلب زبائنك يجون من إنستغرام": "Mobile first, since most customers come from Instagram", "كلامي واضح وياك من البداية بخصوص اللي أكدر أنفذه": "Clear from the start about what I can deliver", "أسئلة يمكن تدور ببالك": "Questions you may have", "هل روابط المنيو المعروضة تعود لمطاعم حقيقية؟": "Are the menus from real restaurants?", "لا، روابط منيو المطعم والكافيه والوجبات السريعة هي نماذج تجريبية سويتها حتى تجرب الفكرة بنفسك وتشوف شكلها على موبايلك. أما موقع المكتبة الرقمية فهو موقع حقيقي من تنفيذي.": "No, the restaurant, café and fast food menus are samples I made so you can try them. The digital library is a real site I built.", "شلون الزبون يطلب من المنيو الإلكتروني؟": "How does a customer order?", "الزبون يمسح كود الـQR بموبايله، يتصفح الأقسام، يختار طلبه ويدزه مباشرة على واتساب. وهم موجود زر لطلب الكابتن وزر لطلب الحساب.": "They scan the QR, browse, choose and send the order to WhatsApp. There are also waiter and bill buttons.", "كم السعر؟": "How much is it?", "أسعار البداية مكتوبة يم كل خدمة. السعر النهائي حسب حجم شغلك، ونتفق عليه قبل ما أبدي.": "Starting prices are listed with each service. The final price depends on the job and is agreed before I start.", "الخدمة متوفرة بس بالأنبار لو لكل العراق؟": "Only Anbar, or all of Iraq?", "أني بالأنبار - العراق، وبما إن الشغل رقمي (منيو QR، مواقع، ورد آلي على إنستغرام)، أكدر أخدمك سواء چان محلك بالأنبار أو بأي محافظة ثانية.": "I'm in Anbar, and since the work is digital I can serve you in any province.", "تحب ترتب شغلك؟ خلّي نحچي": "Ready to get organized? Let's talk", "دزلي رسالة على واتساب واكتبلي نوع محلك وشنو اللي ببالك، وأجاوبك بكل وضوح.": "Send me a WhatsApp message about your business and I'll answer clearly.", "راسل عبودي على واتساب": "WhatsApp Aboudi", "عبودي • الأنبار، العراق • طالب هندسة ذكاء اصطناعي": "Aboudi • Anbar, Iraq • AI engineering student", "إنستغرام:": "Instagram:", "راسلني على واتساب": "Message me on WhatsApp"};
+    const texts = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const n = walker.currentNode, key = n.nodeValue.replace(/\s+/g, ' ').trim();
+      if (EN[key] && !n.parentElement.closest('script')) texts.push([n, n.nodeValue, ' ' + EN[key] + ' ']);
+    }
+    const langBtn = document.getElementById('lang');
+    langBtn.addEventListener('click', () => {
+      const toEn = document.documentElement.lang !== 'en';
+      document.documentElement.lang = toEn ? 'en' : 'ar';
+      document.documentElement.dir = toEn ? 'ltr' : 'rtl';
+      texts.forEach(([n, ar, en]) => { n.nodeValue = toEn ? en : ar; });
+      langBtn.textContent = toEn ? 'ع' : 'EN';
+      shop.placeholder = blank();
+      standName.textContent = shop.value.trim() || blank();
+      fit();
+    });
 
     // Subtle Scroll Reveal
     const observer = new IntersectionObserver((entries) => {
