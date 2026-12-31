@@ -2,16 +2,16 @@
 var IQD_RATE=1500; // temporary display fallback; replaced by the Worker public config when available
 var P={
  y:{p:3.99,img:"python_cover",ar:"تعلّم بايثون من الصفر (٥٣ صفحة)",en:"Learn Python from Scratch (53 pages)",
-    d_ar:"كتاب بايثون (٥٣ صفحة) يُقرأ داخل قارئ تيليجرام المحمي دون تسليم PDF.",d_en:"Python book (53 pages), read in the protected Telegram reader; no PDF delivered.",
+    d_ar:"كتاب بايثون (٥٣ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"Python book (53 pages), PDF file delivered via Telegram after purchase.",
     inc_ar:["٥٣ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["53 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  j:{p:3.99,img:"java_cover",ar:"تعلّم Java من الصفر (٦٢ صفحة)",en:"Learn Java from Scratch (62 pages)",
-    d_ar:"كتاب Java (٦٢ صفحة) يُقرأ داخل قارئ تيليجرام المحمي دون تسليم PDF.",d_en:"Java book (62 pages), read in the protected Telegram reader; no PDF delivered.",
+    d_ar:"كتاب Java (٦٢ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"Java book (62 pages), PDF file delivered via Telegram after purchase.",
     inc_ar:["٦٢ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["62 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  v:{p:3.99,img:"js_cover",ar:"تعلّم JavaScript من الصفر (٤٧ صفحة)",en:"Learn JavaScript from Scratch (47 pages)",
-    d_ar:"كتاب JavaScript (٤٧ صفحة) يُقرأ داخل قارئ تيليجرام المحمي دون تسليم PDF.",d_en:"JavaScript book (47 pages), read in the protected Telegram reader; no PDF delivered.",
+    d_ar:"كتاب JavaScript (٤٧ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"JavaScript book (47 pages), PDF file delivered via Telegram after purchase.",
     inc_ar:["٤٧ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["47 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  x:{p:3.99,img:"cpp_cover",ar:"تعلّم C++ من الصفر (٩٣ صفحة)",en:"Learn C++ from Scratch (93 pages)",
-    d_ar:"كتاب C++ (٩٣ صفحة) يُقرأ داخل قارئ تيليجرام المحمي دون تسليم PDF.",d_en:"C++ book (93 pages), read in the protected Telegram reader; no PDF delivered.",
+    d_ar:"كتاب C++ (٩٣ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"C++ book (93 pages), PDF file delivered via Telegram after purchase.",
     inc_ar:["٩٣ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["93 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  r:{p:2.49,img:"mirrors_cover",ar:"المرايا الثلاث (رواية، ١٦ فصلاً)",en:"The Three Mirrors (novel, 16 chapters)",
     d_ar:"رواية نفسية غامضة: رهام مرمّمة مرايا ترث بيتًا مغلقًا بشرط غريب: أربعون يومًا لترميم ثلاث مرايا، وكل مرآة تكشف طبقة من ماضٍ دُفن. تُقرأ مباشرة داخل قارئ تيليجرام المحمي بعد تأكيد الشراء، دون تسليم ملف الرواية.",d_en:"A psychological mystery: Riham, a mirror restorer, inherits a sealed house on one strange condition: forty days to restore three mirrors, each revealing a layer of a buried past. Read directly in the protected Telegram reader after purchase; no novel file is delivered.",
@@ -107,8 +107,8 @@ function calc(){
  total=Math.round(total*100)/100; return {sel:sel,total:total,saved:Math.round((sum-total)*100)/100,deal:deal};
 }
 function text(c){
- var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nryjvx".indexOf(k)>-1}), szAr=onlyN?"":"\nالحجم: "+sizeVal(), szEn=onlyN?"":"\nSize: "+sizeVal();
- var lines=c.sel.map(function(k){var label=P[k][l], reader="nryjvx".indexOf(k)>-1;return "- "+label+" ("+P[k].p+" USD)"+(reader?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\n");
+ var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nr".indexOf(k)>-1}), szAr=onlyN?"":"\nالحجم: "+sizeVal(), szEn=onlyN?"":"\nSize: "+sizeVal();
+ var lines=c.sel.map(function(k){var label=P[k][l], reader="nr".indexOf(k)>-1;return "- "+label+" ("+P[k].p+" USD)"+(reader?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\n");
  if(!c.sel.length) lines=l==="ar"?"(اختر منتجاً من القائمة)":"(pick a product from the list)";
  return l==="ar"
   ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\n"+lines+szAr+"\nالمجموع: "+iq(c.total)+" دينار ("+c.total+" USD)\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
