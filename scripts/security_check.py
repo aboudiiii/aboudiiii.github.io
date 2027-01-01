@@ -77,7 +77,7 @@ else:
     if not re.search(r"function\s+salt\s*\(\s*env\s*\)\s*\{[\s\S]{0,300}?if\s*\(\s*!env\.RATE_SALT\s*\)\s*throw", source):
         errors.append("Worker RATE_SALT must fail closed when missing")
 
-for name in ("account.js", "admin.js"):
+for name in ("admin.js",):
     path = ROOT / "assets" / name
     if not path.exists():
         errors.append(f"assets/{name} is missing")
@@ -87,6 +87,15 @@ for name in ("account.js", "admin.js"):
         errors.append(f"assets/{name}: session token must use tab-scoped sessionStorage")
     if "localStorage.removeItem(KEY)" not in source:
         errors.append(f"assets/{name}: legacy persistent token must be cleared")
+
+# The public site has no sign-in any more; it only clears tokens left from the old one.
+account = ROOT / "assets/account.js"
+if account.exists():
+    source = account.read_text(encoding="utf-8")
+    if "localStorage.removeItem(KEY)" not in source:
+        errors.append("assets/account.js: legacy persistent token must be cleared")
+    if "setItem(KEY" in source:
+        errors.append("assets/account.js: must not store a session token")
 
 auth = ROOT / "worker/src/auth.js"
 if not auth.exists() or "SESSION_TTL = 12 * 60 * 60 * 1000" not in auth.read_text(encoding="utf-8"):

@@ -1,5 +1,8 @@
 /* Order stats badges. Active only when assets/config.js sets window.HAYALI_API. */
 (function(){
+/* Sign-in was removed from the site: drop any session token left on this device. */
+var KEY="hayali_session";
+try{localStorage.removeItem(KEY);sessionStorage.removeItem(KEY)}catch(e){}
 var API=(window.HAYALI_API||"").replace(/\/$/,"");if(!API)return;
 function $(id){return document.getElementById(id)}
 function sp(a,e){return '<span data-l="ar">'+a+'</span><span data-l="en">'+e+'</span>'}
