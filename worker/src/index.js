@@ -14,6 +14,7 @@ import { shopWebhook, setupShopWebhook, expireStaleOrders, processOrderNotificat
 import { syncShopOrders } from './shoplink.js';
 import { createReaderSession, readerPage, readerShell, readerAsset, purgeShopData } from './reader.js';
 import { createCartSession, shopPublicConfig } from './shopcart.js';
+import { webShop, confirmWebReference, sweepWebPayments, webPayLinked } from './webshop.js';
 
 const payReturnPage = (env) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مكتبة الحيالي</title>
 <body style="font-family:system-ui;text-align:center;padding:48px 20px;background:#0b2b28;color:#f3ead6"><h1>شكراً لك</h1><p>يوصلك طلبك داخل البوت بعد تأكيد الدفع.</p>
@@ -23,7 +24,7 @@ const payReturnPage = (env) => new Response(`<!doctype html><html lang="ar" dir=
 export default {
   async scheduled(controller, env, ctx) {
     // Payment check only: must return before the channel post, which runs on every other cron.
-    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(sweepWaylPayments(env).catch((e) => console.error('cron_wayl_failed', errText(e)))); return; }
+    if (controller.cron === '*/5 * * * *') { ctx.waitUntil(Promise.all([sweepWaylPayments(env), sweepWebPayments(env)]).catch((e) => console.error('cron_wayl_failed', errText(e)))); return; }
     ctx.waitUntil((async () => {
       // Each job is isolated: one failing (e.g. Telegram down) must not stop the others.
       if (controller.cron === '0 5 * * *') await sendScheduledReports(env, controller.scheduledTime).catch((e) => console.error('cron_reports_failed', errText(e))); // daily owner report
@@ -49,12 +50,14 @@ export default {
       if (p === '/reader/app.css' && m === 'GET') return readerAsset('css');
       if (p === '/api/shop/reader/session' && m === 'POST') return createReaderSession(req, env);
       if (p === '/api/shop/cart/session' && m === 'POST') return createCartSession(req, env, cors);
-      if (p === '/api/shop/config' && m === 'GET') return shopPublicConfig(env, cors);
+      if (p === '/api/shop/config' && m === 'GET') return shopPublicConfig(env, cors, { webPay: webPayLinked(env) });
+      if (p === '/buy' || p.startsWith('/my/')) return webShop(req, env, url);
       const readerPageMatch = p.match(/^\/api\/shop\/reader\/page\/(\d+)$/);
       if (readerPageMatch && m === 'GET') return readerPage(req, env, Number(readerPageMatch[1]));
       if (p === '/api/shop/wayl/webhook' && m === 'POST') {
         const body = await req.json().catch(() => null);
         await confirmWaylReference(env, body?.referenceId);
+        await confirmWebReference(env, body?.referenceId);
         return json({ ok: true }, 200);
       }
       if (p === '/pay/return' && m === 'GET') {

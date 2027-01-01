@@ -45,9 +45,9 @@ export async function redeemCartSession(env, token, telegramId) {
   return {ok:true,items:ids,size:row.paper_size};
 }
 
-export async function shopPublicConfig(env,cors={}) {
+export async function shopPublicConfig(env,cors={},extra={}) {
   const row=await env.DB.prepare("SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").first();
   const rate=Number(row?.setting_value);
   if (!Number.isFinite(rate)||rate<100||rate>100000) return json({ok:false,error:'currency_unavailable'},503,cors);
-  return json({ok:true,usdIqdRate:rate,currencyMode:'dual'},200,cors);
+  return json({ok:true,usdIqdRate:rate,currencyMode:'dual',...(extra.webPay?{webPay:true}:{})},200,cors);
 }

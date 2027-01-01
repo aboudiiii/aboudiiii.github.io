@@ -20,6 +20,8 @@ SHOP_READER_URL = "https://hayali-reviews.abdillhalhayali2005.workers.dev"   # h
 SHOP_BOT_USERNAME = "SmartZaki_Bot"                                          # used for friend-invite links
 # Wayl online payment. Off until the WAYL_API_KEY secret exists. "test" shows it to the owner only; "live" to everyone.
 WAYL_ENV = "test"
+# Buying without Telegram (needs WAYL_ENV "live"): "off", "preview" (only via /buy), "on" (also linked from the site).
+WAYL_WEB = "off"
 
 # Secrets (npx wrangler secret put NAME) - never put these in this file or in Git:
 #   TG_TOKEN, TG_CHANNEL (@username or -100... id of the news channel), TG_OWNER_ID, TG_WEBHOOK_SECRET, RATE_SALT, BOT_API_KEY, BREVO_API_KEY

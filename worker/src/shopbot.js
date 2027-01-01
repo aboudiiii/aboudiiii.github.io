@@ -8,8 +8,8 @@ import { confirmNewsTelegram, createAnnouncement, cancelAnnouncement, sendAnnoun
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) * multiplier / 100).toFixed(2);
-const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 100 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 125 : 0));
-async function iqdAmount(env,n,multiplier=1) {
+export const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 100 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 125 : 0));
+export async function iqdAmount(env,n,multiplier=1) {
   const row=await env.DB.prepare("SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").first();
   const rate=Number(row?.setting_value);
   const safeRate=Number.isFinite(rate)&&rate>=100&&rate<=100000?rate:1500;
@@ -51,7 +51,7 @@ async function tg(env, method, payload) {
   return j.result;
 }
 const kb = rows => ({ inline_keyboard: rows });
-async function say(env, chat, text, reply_markup) {
+export async function say(env, chat, text, reply_markup) {
   return tg(env, 'sendMessage', {chat_id:chat, text, parse_mode:'HTML', disable_web_page_preview:true, ...(reply_markup?{reply_markup}:{})});
 }
 async function user(env, from) {

@@ -18,25 +18,29 @@ async function call(env, url, init = {}) {
 
 export const waylLink = (env, orderId) => env.DB.prepare('SELECT * FROM shop_wayl_links WHERE order_id=?').bind(orderId).first();
 
-export async function createWaylLink(env, orderId, totalIqd) {
+// Creates a checkout page at Wayl and returns its URL (null below Wayl's minimum amount).
+export async function createWaylCheckout(env, { referenceId, totalIqd, label, redirectionUrl }) {
   if (totalIqd < MIN_IQD) return null;
-  const referenceId = `hy-${orderId}-${randomHex(8)}`, base = String(env.SHOP_READER_URL).replace(/\/$/, '');
   const data = await call(env, API, { method: 'POST', body: JSON.stringify({
     env: env.WAYL_ENV === 'live' ? 'live' : 'test', referenceId, total: totalIqd, currency: 'IQD',
-    lineItem: [{ label: `طلب #${orderId} - مكتبة الحيالي`, amount: totalIqd, type: 'increase' }],
-    webhookUrl: base + '/api/shop/wayl/webhook', webhookSecret: randomHex(24),
-    redirectionUrl: base + '/pay/return', linkExpiresIn: '24h', apiAddressOptional: true,
+    lineItem: [{ label, amount: totalIqd, type: 'increase' }],
+    webhookUrl: String(env.SHOP_READER_URL).replace(/\/$/, '') + '/api/shop/wayl/webhook', webhookSecret: randomHex(24),
+    redirectionUrl, linkExpiresIn: '24h', apiAddressOptional: true,
   }) });
   if (!/^https:\/\//.test(String(data?.url || ''))) throw new Error('wayl_no_url');
-  await env.DB.prepare('INSERT INTO shop_wayl_links(order_id,reference_id,url,total_iqd,created_at) VALUES(?,?,?,?,?)')
-    .bind(orderId, referenceId, data.url, totalIqd, Date.now()).run();
   return data.url;
 }
+export async function createWaylLink(env, orderId, totalIqd) {
+  const referenceId = `hy-${orderId}-${randomHex(8)}`;
+  const url = await createWaylCheckout(env, { referenceId, totalIqd, label: `طلب #${orderId} - مكتبة الحيالي`, redirectionUrl: String(env.SHOP_READER_URL).replace(/\/$/, '') + '/pay/return' });
+  if (url) await env.DB.prepare('INSERT INTO shop_wayl_links(order_id,reference_id,url,total_iqd,created_at) VALUES(?,?,?,?,?)').bind(orderId, referenceId, url, totalIqd, Date.now()).run();
+  return url;
+}
 
-// true only when Wayl itself says this exact link was paid in full.
-export async function waylPaid(env, link) {
+// true only when Wayl itself says this exact link was paid in full. table/idColumn are constants from our code.
+export async function waylPaid(env, link, table = 'shop_wayl_links', idColumn = 'order_id') {
   const d = await call(env, API + '/' + encodeURIComponent(link.reference_id));
-  await env.DB.prepare('UPDATE shop_wayl_links SET checked_at=? WHERE order_id=?').bind(Date.now(), link.order_id).run();
+  await env.DB.prepare(`UPDATE ${table} SET checked_at=? WHERE ${idColumn}=?`).bind(Date.now(), link[idColumn]).run();
   return d?.referenceId === link.reference_id && PAID.includes(d.status) && Number(d.total) === link.total_iqd;
 }
 
