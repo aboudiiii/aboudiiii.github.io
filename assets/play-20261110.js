@@ -118,7 +118,7 @@ showB(0);
 var NAMES={i:["الزخارف الإسلامية (٤٠ تصميماً)","Islamic Patterns (40 designs)","i_cover"],k:["ألوان الطبيعة للأطفال (٢٠ مشهداً)","Nature Coloring Book for Kids (20 scenes)","k_cover"],
  m:["مندالا هندسية (١٠)","Geometric Mandalas (10)","mandala_cover"],a:["مساجد وعمارة إسلامية (٨)","Mosques and Architecture (8)","mosques_cover"],
  f:["زخارف نباتية (٦)","Floral Ornaments (6)","floral_cover"],
- p:["مخطط الدراسة والامتحانات","Study and Exam Planner","planner_cover"],c:["قوالب السيرة الذاتية (Word)","Editable CV Templates (Word)","cv_cover"],e:["كتاب التعلّم الممتع للأطفال","Fun Learning Book for Kids","learn_cover"],t:["متتبع الصلوات والعادات","Prayer and Habit Tracker","tracker_cover"],s:["نجوم وبلاطات هندسية (١٧)","Stars and Tiles (17)","stars_cover"]};
+ p:["جورنالي الدراسي","My Study Journal","planner_cover"],c:["قوالب السيرة الذاتية (Word)","Editable CV Templates (Word)","cv_cover"],e:["كتاب التعلّم الممتع للأطفال","Fun Learning Book for Kids","learn_cover"],t:["متتبع الصلوات والعادات","Prayer and Habit Tracker","tracker_cover"],s:["نجوم وبلاطات هندسية (١٧)","Stars and Tiles (17)","stars_cover"]};
 var Q=[
  {ar:"ماذا تبحث عنه؟",en:"What are you looking for?",o:[["me",["تلوين لي (بالغ)","Coloring for me (adult)"]],["kid",["تلوين وتعلّم لطفل","Coloring and learning for a child"]],["both",["تلوين لي ولأطفالي","Coloring for me and my kids"]],["study",["مخطط دراسة أو سيرة ذاتية","A study planner or CV"]],["faith",["متابعة صلواتي وعاداتي","Track my prayers and habits"]]]},
  {ar:"ما الذي يعجبك أكثر؟",en:"What do you like most?",o:[["geo",["زخارف ومندالا هندسية","Geometric patterns and mandalas"]],["arch",["مساجد وعمارة","Mosques and architecture"]],["flo",["زهور وأغصان","Flowers and vines"]],["nat",["مناظر طبيعية","Nature scenes"]]]},
