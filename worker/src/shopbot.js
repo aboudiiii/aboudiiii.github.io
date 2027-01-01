@@ -2,17 +2,21 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { safeEqual, sha } from './util.js';
 import { mirrorShopOrder } from './shoplink.js';
 import { redeemCartSession } from './shopcart.js';
+import { waylOffered, waylLink, createWaylLink, waylPaid, invalidateWaylLink } from './wayl.js';
 import { confirmNewsTelegram, createAnnouncement, cancelAnnouncement, sendAnnouncement } from './subs.js';
 
 const API = (env, method) => `https://api.telegram.org/bot${env.SHOP_TG_TOKEN}/${method}`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const money = (n, multiplier = 1) => String.fromCharCode(36) + (Number(n || 0) * multiplier / 100).toFixed(2);
 const automaticBundleDiscount = (ids, subtotal) => Math.min(subtotal, (ids.includes('i') && ids.includes('k') ? 100 : 0) + (['m','a','f','s'].every(k=>ids.includes(k)) ? 125 : 0));
-async function moneyDual(env,n,multiplier=1) {
+async function iqdAmount(env,n,multiplier=1) {
   const row=await env.DB.prepare("SELECT setting_value FROM shop_settings WHERE setting_key='usd_iqd_rate'").first();
   const rate=Number(row?.setting_value);
   const safeRate=Number.isFinite(rate)&&rate>=100&&rate<=100000?rate:1500;
-  const iqd=Math.round((Number(n||0)*multiplier/100*safeRate)/250)*250;
+  return Math.round((Number(n||0)*multiplier/100*safeRate)/250)*250;
+}
+async function moneyDual(env,n,multiplier=1) {
+  const iqd=await iqdAmount(env,n,multiplier);
   return `${money(n,multiplier)} · ${iqd.toLocaleString('en-US')} IQD`;
 }
 // Every JSON Telegram call is bounded. The limit is far below the 2-minute outbox lease, so a hung request cannot outlive its lease.
@@ -209,7 +213,18 @@ async function createOrder(env, chat, uid, size) {
           '',
           'بعد إتمام الدفع أرسل صورة الإيصال هنا. ستتم مراجعته من الإدارة.'
         ].join('\n');
-    await say(env, chat, paymentText, kb([[{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }]]));
+    const support = [{ text: '💬 ما عندي زين كاش — أريد أتواصل', callback_data: 's:support' }];
+    // Online payment is an extra on top of the manual instructions: if Wayl fails, the order and the old way still work.
+    let payUrl = null;
+    if (waylOffered(env, uid)) {
+      try { payUrl = await createWaylLink(env, oid, await iqdAmount(env, total)); }
+      catch (e) { console.error('shopbot_wayl_link_failed', String(e?.message || '').slice(0, 120)); }
+    }
+    if (payUrl) {
+      await say(env, chat, ['تم تسجيل طلبك بنجاح ✅', `رقم الطلب: <b>#${oid}</b>`, `المبلغ: <b>${await moneyDual(env, total)}</b>`, '',
+        '💳 ادفع من الزر (زين كاش، بطاقة، FIB…) ويوصلك طلبك هنا تلقائياً. الرابط صالح ٢٤ ساعة.'].join('\n'),
+      kb([[{ text: '💳 ادفع الآن', url: payUrl }], [{ text: '✅ دفعت، أرسل طلبي', callback_data: 's:paycheck:' + oid }], support]));
+    } else await say(env, chat, paymentText, kb([support]));
   } catch(e) { console.error('shopbot_order_notice_failed',String(e?.message||'').slice(0,120)); }
   // Admin-channel notice right away. A failure here is recorded in the outbox and retried; it never undoes or fails the order.
   await sendOrderNotification(env,oid,{force:true}).catch((e)=>console.error('shopbot_order_channel_notice_failed',notifyError(e)));
@@ -530,6 +545,44 @@ async function deliver(env, orderId, adminId) {
     await env.DB.prepare('DELETE FROM shop_delivery_locks WHERE order_id=? AND lock_token=?').bind(orderId,lockToken).run();
   }
 }
+// Checks one order with Wayl and, if it was really paid, delivers it. Safe to call any number of times:
+// deliver() holds a per-order lock and never re-sends a file already sent.
+export async function confirmWaylPayment(env, orderId) {
+  const link = env.WAYL_API_KEY ? await waylLink(env, orderId) : null;
+  if (!link) return 'none';
+  const read = () => env.DB.prepare('SELECT telegram_id,status FROM shop_orders WHERE id=?').bind(orderId).first();
+  let o = await read();
+  if (o.status === 'approved') return 'done';
+  if (!(await waylPaid(env, link).catch((e) => { console.error('wayl_check_failed', String(e?.message || '').slice(0, 120)); return false; }))) return 'unpaid';
+  const owner = (text, markup) => (env.SHOP_RECEIPTS_CHANNEL_ID ? say(env, env.SHOP_RECEIPTS_CHANNEL_ID, text, markup).catch(() => {}) : null);
+  const mark = async (state) => (await env.DB.prepare("UPDATE shop_wayl_links SET state=? WHERE order_id=? AND state='open'").bind(state, orderId).run()).meta.changes === 1;
+  const claimed = (await env.DB.prepare("UPDATE shop_orders SET status='review',payment_method='wayl',updated_at=? WHERE id=? AND status='pending'").bind(Date.now(), orderId).run()).meta.changes === 1;
+  o = await read();
+  if (o.status === 'cancelled' || o.status === 'rejected') {
+    if (await mark('orphan')) await owner(`⚠️ وصلت دفعة على طلب ملغى #${orderId} (وايل). راجعها: سلّم يدوياً أو أرجع المبلغ.`);
+    return 'paid';
+  }
+  if (claimed) {
+    await owner(`💳 الطلب #${orderId} مدفوع عبر وايل — التسليم تلقائي.`);
+    await say(env, o.telegram_id, 'وصل دفعك ✅ جاري إرسال طلبك.').catch(() => {});
+  }
+  if (o.status === 'review') await deliver(env, orderId, 'wayl');
+  const after = await read();
+  if (after.status === 'approved') await mark('done');
+  else if (after.status === 'delivery_failed' && (await mark('failed'))) await owner(`الطلب #${orderId} مدفوع وما تسلّم.`, kb([[{ text: '🔁 إعادة التسليم', callback_data: 's:approve:' + orderId }]]));
+  return 'paid';
+}
+export async function confirmWaylReference(env, referenceId) {
+  const row = await env.DB.prepare('SELECT order_id FROM shop_wayl_links WHERE reference_id=?').bind(String(referenceId || '').slice(0, 255)).first();
+  if (row) await confirmWaylPayment(env, row.order_id);
+}
+// The safety net for buyers who close the browser: runs from the 5-minute cron.
+export async function sweepWaylPayments(env, limit = 10, now = Date.now()) {
+  if (!env.WAYL_API_KEY) return;
+  const open = await env.DB.prepare(`SELECT l.order_id FROM shop_wayl_links l JOIN shop_orders o ON o.id=l.order_id
+    WHERE l.state='open' AND l.created_at>? AND o.status IN ('pending','review','cancelled','rejected') ORDER BY l.checked_at LIMIT ?`).bind(now - 48 * 3600 * 1000, limit).all();
+  for (const r of open.results || []) await confirmWaylPayment(env, r.order_id).catch((e) => console.error('wayl_sweep_failed', r.order_id, String(e?.message || '').slice(0, 120)));
+}
 async function callback(env, cb) {
   const data=String(cb.data||'').split(':'), action=data[1], uid=String(cb.from.id), chat=cb.message?.chat?.id;
   const admin=uid===String(env.SHOP_OWNER_ID||'');
@@ -566,8 +619,15 @@ async function callback(env, cb) {
   else if(action==='cancelorder') {
     const id=Number(data[2]);
     const changed=await transitionOrderAndReleaseCoupon(env,id,uid,'pending','cancelled');
+    if(changed) await invalidateWaylLink(env,id).catch((e)=>console.error('wayl_invalidate_failed',String(e?.message||'').slice(0,120)));
     await say(env,chat,changed?'تم إلغاء الطلب وإرجاع استخدام الكوبون إن وُجد.':'لا يمكن إلغاء هذا الطلب؛ قد يكون قيد المراجعة أو تمت معالجته.');
     await orders(env,chat,uid);
+  }
+  else if(action==='paycheck') {
+    const id=Number(data[2]);
+    const mine=await env.DB.prepare('SELECT 1 FROM shop_orders WHERE id=? AND telegram_id=?').bind(id,uid).first();
+    const result=mine?await confirmWaylPayment(env,id):'none';
+    if(result==='unpaid') await say(env,chat,'ما وصلنا تأكيد الدفع بعد. إذا دفعت، انتظر دقيقة واضغط الزر مرة ثانية. ويوصلك طلبك تلقائياً خلال دقائق.');
   }
   else if(action==='checkout') await checkout(env,chat,uid);
   else if(action==='coupon') { await env.DB.prepare("UPDATE shop_users SET active_mode='coupon' WHERE telegram_id=?").bind(uid).run(); await say(env,chat,'أرسل رمز الكوبون الآن، أو /cancel للإلغاء.'); }

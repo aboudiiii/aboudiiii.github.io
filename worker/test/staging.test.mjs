@@ -28,7 +28,7 @@ test('toml reader understands wrangler.toml (top level, tables, arrays of tables
   const c = parseToml(TOML);
   assert.equal(c.name, prod.worker);
   assert.equal(c.d1_databases[0].binding, 'DB');
-  assert.deepEqual(c.triggers.crons, ['0 5 * * *', '0 11 * * *', '0 17 * * *']);
+  assert.deepEqual(c.triggers.crons, ['0 5 * * *', '0 11 * * *', '0 17 * * *', '*/5 * * * *']);
   assert.equal(c.env.staging.d1_databases[0].binding, 'DB');
   assert.deepEqual(c.env.staging.triggers.crons, []);
   assert.deepEqual(parseToml('x = { crons = [] }\n').x, { crons: [] });
@@ -255,7 +255,7 @@ test('production configuration is untouched by staging: top-level bindings, cron
   const before = TOML.slice(0, TOML.indexOf('# ===='));
   assert.match(before, /^name = "hayali-reviews"/m);
   assert.match(before, /bucket_name = "hayali-shop-files"/);
-  assert.match(before, /crons = \["0 5 \* \* \*", "0 11 \* \* \*", "0 17 \* \* \*"\]/);
+  assert.match(before, /crons = \["0 5 \* \* \*", "0 11 \* \* \*", "0 17 \* \* \*", "\*\/5 \* \* \* \*"\]/);
   const first = /database_id\s*=\s*"([0-9a-f-]{36})"/.exec(TOML)[1];
   assert.equal(first, prod.dbId, 'the first database_id in the file (used by the migration tool) is production');
   assert.ok(!existsSync(join(W, '.dev.vars')), 'no local secrets file in the repository');
