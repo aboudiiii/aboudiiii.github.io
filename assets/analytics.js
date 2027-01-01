@@ -34,8 +34,7 @@ function bind(){
  document.addEventListener("click",function(e){
   var a=e.target&&e.target.closest?e.target.closest("a,button"):null;if(!a)return;
   var href=a.getAttribute("href")||"";
-  if(/t\.me\//i.test(href)){send("telegram_click");return}
-  if(a.id==="cartgo"||href==="#order"||/\?add=y(?:#|$)/.test(href))send("begin_checkout");
+    if(a.id==="cartgo"||href==="#order"||/\?add=y(?:#|$)/.test(href))send("begin_checkout");
   var link=/^\/?books\/([a-z0-9-]+)\.html(?:[?#]|$)/i.exec(href);
   if(link)send("product_view",link[1]);
  });

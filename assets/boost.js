@@ -65,7 +65,7 @@ function renderExtras(){
  if(sug.length)h+='<div class="xrow"><b>'+sp("قد يعجبك أيضاً","You may also like")+'</b><div>'+sug.map(pill).join("")+'</div></div>';
  if(seen.length)h+='<div class="xrow"><b>'+sp("شاهدتَ مؤخراً","Recently viewed")+'</b><div>'+seen.map(pill).join("")+'</div></div>';
  var url=encodeURIComponent(location.origin+location.pathname+"#shop-"+k),tx=encodeURIComponent(NAMES[k].ar+" - "+NAMES[k].en);
- h+='<div class="xrow"><b>'+sp("شارك","Share")+'</b><div><a class="xp" target="_blank" rel="noopener" href="https://wa.me/?text='+tx+'%20'+url+'">WhatsApp</a><a class="xp" target="_blank" rel="noopener" href="https://t.me/share/url?url='+url+'&text='+tx+'">Telegram</a></div></div>';
+ h+='<div class="xrow"><b>'+sp("شارك","Share")+'</b><div><a class="xp" target="_blank" rel="noopener" href="https://wa.me/?text='+tx+'%20'+url+'">WhatsApp</a></div></div>';
  box5.innerHTML=h;
  if(box5.parentNode!==sdet.parentNode)sdet.insertAdjacentElement("afterend",box5);
 }

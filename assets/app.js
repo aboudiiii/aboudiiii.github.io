@@ -255,7 +255,7 @@ function stars(n){var s="";for(var i=1;i<=5;i++)s+=i<=n?"★":"☆";return s}
 function allRt(){return RV.concat(RT)}
 function rvOf(k){return allRt().filter(function(r){return r.p&&r.p.indexOf(k)>-1})}
 function rvStat(k){var a=rvOf(k);if(!a.length)return null;var s=0;a.forEach(function(r){s+=r.r});return {n:a.length,avg:Math.round(s/a.length*10)/10}}
-function rvLine(k){var s=rvStat(k),lk=API?'<a class="rvlink" href="#reviews" data-rvk="'+k+'">'+sp("قيّم هذا المنتج","Rate this product")+'</a>':'<a class="rvlink" href="https://t.me/SmartZaki_Bot?start=rv_'+k+'" target="_blank" rel="noopener">'+sp("اكتب تقييمك","Write a review")+'</a>';return '<div class="rvline">'+(s?'<span class="rvs">'+stars(Math.round(s.avg))+'</span> <b>'+s.avg+'</b> <small>('+s.n+')</small> ':'')+lk+'</div>'}
+function rvLine(k){var s=rvStat(k),lk=API?'<a class="rvlink" href="#reviews" data-rvk="'+k+'">'+sp("قيّم هذا المنتج","Rate this product")+'</a>':"";return '<div class="rvline">'+(s?'<span class="rvs">'+stars(Math.round(s.avg))+'</span> <b>'+s.avg+'</b> <small>('+s.n+')</small> ':'')+lk+'</div>'}
 function rvCard(r){
  var names=(r.p||[]).filter(function(k){return P[k]}).map(function(k){return sp(esc(P[k].ar),esc(P[k].en))}).join(" · ");
  return '<article class="rvc"><div class="rvs" aria-label="'+(+r.r)+'/5">'+stars(+r.r)+'</div>'+(r.text?'<p>'+esc(r.text)+'</p>':'')+'<div class="rvm"><b>'+esc(r.name)+'</b>'+(r.v?' <span class="rvbadge">'+sp("\u2713 مشترٍ موثّق","\u2713 Verified buyer")+'</span>':'')+' · <bdi>'+esc(r.date||"")+'</bdi>'+(names?'<br><small>'+names+'</small>':'')+'</div></article>'}
@@ -267,7 +267,7 @@ function rvBreak(ALL){
   return '<li><span class="rvs">'+stars(Math.round(a))+'</span> <b>'+a+'</b> <small>('+o.n+')</small> <span class="rvpn">'+sp(esc(P[k].ar),esc(P[k].en))+'</span></li>'}).join("")+'</ul></div>'}
 function renderReviews(){
  var sec=document.getElementById("reviews"),box=document.getElementById("rv");if(!sec||!box)return;sec.hidden=false;
- var note='<p class="rvnote">'+sp("تظهر الآراء هنا بعد المراجعة. شارة «مشترٍ موثّق» تعني أن صاحب الرأي اشترى المنتج فعلاً.","Reviews appear here after moderation. The “Verified buyer” badge means the reviewer actually bought the product.")+'</p>'+(API?'':'<p class="rvnote"><a class="rvlink big" href="https://t.me/SmartZaki_Bot?start=review" target="_blank" rel="noopener">'+sp("اكتب تقييمك","Write a review")+'</a></p>');
+ var note='<p class="rvnote">'+sp("تظهر الآراء هنا بعد المراجعة. شارة «مشترٍ موثّق» تعني أن صاحب الرأي اشترى المنتج فعلاً.","Reviews appear here after moderation. The “Verified buyer” badge means the reviewer actually bought the product.")+'</p>';
  var rvx=document.getElementById("rvx");if(rvx&&API){rvx.hidden=false;buildForms();renderComments()}
  var ALL=allRt();
  if(!ALL.length){box.innerHTML=(API?"":'<p class="rvnote">'+sp("لا توجد تقييمات بعد.","No reviews yet.")+'</p>'+note);return}
