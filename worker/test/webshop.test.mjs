@@ -131,6 +131,19 @@ test('the cron finishes a web order the buyer left, and emails the link only if 
   assert.equal(rows(env, 'SELECT * FROM shop_web_orders').length, 1);
 });
 
+test('a forged webhook or a wrong amount delivers nothing: only what Wayl reports counts', async () => {
+  const { wayl } = install();
+  const env = await setup();
+  const { path } = await place(env, wayl);
+  const hook = () => worker.fetch(new Request('https://reader.test/api/shop/wayl/webhook', { method: 'POST', body: JSON.stringify({ referenceId: wayl.created[0].referenceId, paymentStatus: 'Complete' }) }), env);
+  assert.equal((await hook()).status, 200);
+  assert.equal(order(env).status, 'pending');
+  wayl.status = 'Complete'; wayl.created[0].total = 1000;
+  await hook();
+  assert.equal(order(env).status, 'pending');
+  assert.equal((await get(env, path + '/file/i/A4')).status, 403);
+});
+
 test('cross-site form posts and bad carts are refused', async () => {
   const { wayl } = install();
   const env = await setup();

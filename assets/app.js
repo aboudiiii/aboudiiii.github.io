@@ -138,6 +138,7 @@ boxes.forEach(function(b){b.addEventListener("change",refresh)});
 if(tg)tg.addEventListener("click",function(e){
  var c=calc(); if(!c.sel.length)return;
  if(!API)return; // no Worker configured: keep the plain Telegram link working
+ if(WEBPAY){tg.href=API+"/buy?items="+encodeURIComponent(c.sel.join(","))+"&size="+encodeURIComponent(tg.getAttribute("data-cart-size")||"A4");return}
  e.preventDefault();
  tg.setAttribute("aria-busy","true");
  fetch(API+"/api/shop/cart/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:c.sel,size:tg.getAttribute("data-cart-size")||"A4"})})
@@ -150,13 +151,12 @@ if(tg)tg.addEventListener("click",function(e){
  })
  .finally(function(){tg.removeAttribute("aria-busy")});
 });
-// Buyers without Telegram pay and collect on the Worker's own pages; shown only when the Worker says it is on.
-function webLink(){var a=document.createElement("a");a.className="btn ghost";a.id="webpay";a.href=API+"/buy";
- a.innerHTML='<span data-l="ar">ما عندك تيليجرام؟ ادفع من الموقع</span><span data-l="en">No Telegram? Pay on the web</span>';
- a.addEventListener("click",function(){var c=calc();if(c.sel.length)a.href=API+"/buy?items="+encodeURIComponent(c.sel.join(","))});
- tg.insertAdjacentElement("afterend",a)}
+// When the Worker says web checkout is on, the order button pays and delivers on the web instead of in the bot.
+var WEBPAY=false;
+function webPay(){WEBPAY=true;tg.removeAttribute("target");
+ tg.innerHTML='<span data-l="ar">ادفع الآن واستلم من الموقع</span><span data-l="en">Pay now and get it on the web</span>'}
 // Keep the dual-currency display rate centrally controlled by D1, not duplicated in the page.
-if(API)fetch(API+"/api/shop/config",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("config");return r.json()}).then(function(j){if(j.ok&&j.webPay&&tg)webLink();
+if(API)fetch(API+"/api/shop/config",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("config");return r.json()}).then(function(j){if(j.ok&&j.webPay&&tg)webPay();
  if(j.ok&&Number.isFinite(Number(j.usdIqdRate))&&j.usdIqdRate>=100&&j.usdIqdRate<=100000){IQD_RATE=Number(j.usdIqdRate);refresh();}}).catch(function(){});
 
 [].forEach.call(document.querySelectorAll('input[name="size"]'),function(r){r.addEventListener("change",refresh)});

@@ -32,10 +32,10 @@ const tokenHash = async (token) => hex(await crypto.subtle.digest('SHA-256', new
 const base = (env) => String(env.SHOP_READER_URL).replace(/\/$/, '');
 
 async function buyForm(env, url) {
-  const chosen = String(url.searchParams.get('items') || '').split(',');
+  const chosen = String(url.searchParams.get('items') || '').split(','), size = ['Letter', 'both'].includes(url.searchParams.get('size')) ? url.searchParams.get('size') : 'A4';
   const list = await Promise.all((await activeProducts(env)).map(async (p) => `<label><input type="checkbox" name="item" value="${esc(p.product_key)}"${chosen.includes(p.product_key) ? ' checked' : ''}> ${esc(p.title_ar)} — ${(await iqdAmount(env, p.price_usd_cents)).toLocaleString('en-US')} د.ع${p.content_type === 'reader' ? ' (قراءة أونلاين)' : ''}</label>`));
   return page('الشراء من الموقع', `<form method="post" action="/buy">${list.join('')}
-<p>حجم الورق: <label><input type="radio" name="size" value="A4" checked> A4</label><label><input type="radio" name="size" value="Letter"> Letter</label><label><input type="radio" name="size" value="both"> الاثنين</label></p>
+<p>حجم الورق: ${[['A4', 'A4'], ['Letter', 'Letter'], ['both', 'الاثنين']].map(([v, t]) => `<label><input type="radio" name="size" value="${v}"${v === size ? ' checked' : ''}> ${t}</label>`).join('')}</p>
 ${mailOn(env) ? '<p>إيميلك (اختياري، نرسل عليه رابط طلبك):<input type="email" name="email" maxlength="120"></p>' : ''}
 <button class="btn">متابعة للدفع</button></form>`);
 }
@@ -68,7 +68,7 @@ async function createOrder(req, env, url) {
 
 export async function confirmWebOrder(env, order) {
   if (order.status === 'paid') return order;
-  if (!(await waylPaid(env, order, 'shop_web_orders', 'id').catch((e) => { console.error('wayl_check_failed', String(e?.message || '').slice(0, 120)); return false; }))) return order;
+  if (!(await waylPaid(env, order).catch((e) => { console.error('wayl_check_failed', String(e?.message || '').slice(0, 120)); return false; }))) return order;
   const paidAt = Date.now();
   const claim = await env.DB.prepare("UPDATE shop_web_orders SET status='paid',paid_at=? WHERE id=? AND status='pending'").bind(paidAt, order.id).run();
   if (claim.meta.changes === 1) {
