@@ -10,13 +10,14 @@ const live = (env) => !!env.WAYL_API_KEY && env.WAYL_ENV === 'live';
 export const webCheckoutOpen = (env) => live(env) && ['preview', 'on'].includes(env.WAYL_WEB);
 export const webPayLinked = (env) => live(env) && env.WAYL_WEB === 'on';
 const SUPPORT = '<p>الدعم: انستغرام <a href="https://instagram.com/alhayalilibrary" rel="noopener"><bdi dir="ltr">@alhayalilibrary</bdi></a> أو واتساب باسم المستخدم <b><bdi dir="ltr">@UQ4U</bdi></b></p>';
+const SECTIONS = { novels: 'الروايات', coloring: 'دفاتر التلوين', programming: 'كتب البرمجة', planners: 'مخططات وقوالب' };
 const mailOn = (env) => !!(env.BREVO_API_KEY && env.MAIL_FROM);
 
 const head = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' };
 const page = (title, body, status = 200) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} — مكتبة الحيالي</title><style>body{margin:0 auto;max-width:640px;padding:24px 16px 48px;background:#0b2b28;color:#f3ead6;font-family:system-ui,sans-serif;line-height:1.7}
 a{color:#e3b95c}.btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#e3b95c;color:#0b2b28;font:inherit;font-weight:700;border:0;border-radius:30px;padding:14px;margin:12px 0;text-decoration:none;cursor:pointer}
-label{display:block;padding:8px 0;border-bottom:1px solid #ffffff22}input[type=email]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #e3b95c;font:inherit}
+label{display:block;padding:8px 0;border-bottom:1px solid #ffffff22}.sz label{display:inline-block;border:0;padding:4px 0 4px 18px}h2{color:#e3b95c;font-size:1.1rem;margin:20px 0 4px}input[type=email]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #e3b95c;font:inherit}
 .book{position:relative}.book img{display:block;width:100%;border-radius:8px;background:#fff}.book span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform:rotate(-25deg);font-weight:700;color:#64748b;opacity:.35;font-size:22px;user-select:none;-webkit-touch-callout:none}
 nav{display:flex;justify-content:space-between;padding:12px 0}</style><body><h1>${esc(title)}</h1>${body}${SUPPORT}</body></html>`,
 { status, headers: { ...head, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'" } });
@@ -34,9 +35,10 @@ const base = (env) => String(env.SHOP_READER_URL).replace(/\/$/, '');
 
 async function buyForm(env, url) {
   const chosen = String(url.searchParams.get('items') || '').split(','), size = ['Letter', 'both'].includes(url.searchParams.get('size')) ? url.searchParams.get('size') : 'A4';
-  const list = await Promise.all((await activeProducts(env)).map(async (p) => `<label><input type="checkbox" name="item" value="${esc(p.product_key)}"${chosen.includes(p.product_key) ? ' checked' : ''}> ${esc(p.title_ar)} — ${(await iqdAmount(env, p.price_usd_cents)).toLocaleString('en-US')} د.ع${p.content_type === 'reader' ? ' (قراءة أونلاين)' : ''}</label>`));
+  let last = '';
+  const list = await Promise.all((await activeProducts(env)).map(async (p) => { const h = p.section === last ? '' : `<h2>${esc(SECTIONS[p.section] || '')}</h2>`; last = p.section; return h + `<label><input type="checkbox" name="item" value="${esc(p.product_key)}"${chosen.includes(p.product_key) ? ' checked' : ''}> ${esc(p.title_ar)} — ${(await iqdAmount(env, p.price_usd_cents)).toLocaleString('en-US')} د.ع${p.content_type === 'reader' ? ' (قراءة أونلاين)' : ''}</label>`; }));
   return page('الشراء من الموقع', `<form method="post" action="/buy">${list.join('')}
-<p>حجم الورق: ${[['A4', 'A4'], ['Letter', 'Letter'], ['both', 'الاثنين']].map(([v, t]) => `<label><input type="radio" name="size" value="${v}"${v === size ? ' checked' : ''}> ${t}</label>`).join('')}</p>
+<p class="sz">حجم الورق (لدفاتر التلوين): ${[['A4', 'A4'], ['Letter', 'Letter'], ['both', 'الاثنين']].map(([v, t]) => `<label><input type="radio" name="size" value="${v}"${v === size ? ' checked' : ''}> ${t}</label>`).join('')}</p>
 ${mailOn(env) ? '<p>إيميلك (اختياري، نرسل عليه رابط طلبك):<input type="email" name="email" maxlength="120"></p>' : ''}
 <button class="btn">متابعة للدفع</button></form>`);
 }
