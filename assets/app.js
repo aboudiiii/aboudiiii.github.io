@@ -2,23 +2,23 @@
 var IQD_RATE=1500; // temporary display fallback; replaced by the Worker public config when available
 var P={
  y:{p:3.99,img:"python_cover",ar:"تعلّم بايثون من الصفر (٥٣ صفحة)",en:"Learn Python from Scratch (53 pages)",
-    d_ar:"كتاب بايثون (٥٣ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"Python book (53 pages), PDF file delivered via Telegram after purchase.",
+    d_ar:"كتاب بايثون (٥٣ صفحة) ملف PDF يُحمَّل من الموقع بعد الدفع.",d_en:"Python book (53 pages), PDF file downloaded from the site after payment.",
     inc_ar:["٥٣ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["53 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  j:{p:3.99,img:"java_cover",ar:"تعلّم Java من الصفر (٦٢ صفحة)",en:"Learn Java from Scratch (62 pages)",
-    d_ar:"كتاب Java (٦٢ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"Java book (62 pages), PDF file delivered via Telegram after purchase.",
+    d_ar:"كتاب Java (٦٢ صفحة) ملف PDF يُحمَّل من الموقع بعد الدفع.",d_en:"Java book (62 pages), PDF file downloaded from the site after payment.",
     inc_ar:["٦٢ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["62 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  v:{p:3.99,img:"js_cover",ar:"تعلّم JavaScript من الصفر (٤٧ صفحة)",en:"Learn JavaScript from Scratch (47 pages)",
-    d_ar:"كتاب JavaScript (٤٧ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"JavaScript book (47 pages), PDF file delivered via Telegram after purchase.",
+    d_ar:"كتاب JavaScript (٤٧ صفحة) ملف PDF يُحمَّل من الموقع بعد الدفع.",d_en:"JavaScript book (47 pages), PDF file downloaded from the site after payment.",
     inc_ar:["٤٧ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["47 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  x:{p:3.99,img:"cpp_cover",ar:"تعلّم C++ من الصفر (٩٣ صفحة)",en:"Learn C++ from Scratch (93 pages)",
-    d_ar:"كتاب C++ (٩٣ صفحة) ملف PDF يُسلَّم عبر تيليجرام بعد تأكيد الشراء.",d_en:"C++ book (93 pages), PDF file delivered via Telegram after purchase.",
+    d_ar:"كتاب C++ (٩٣ صفحة) ملف PDF يُحمَّل من الموقع بعد الدفع.",d_en:"C++ book (93 pages), PDF file downloaded from the site after payment.",
     inc_ar:["٩٣ صفحة بغلاف ملوّن", "شرح من التثبيت وأول برنامج حتى المواضيع المتقدمة", "أمثلة كاملة وتمارين بنهاية الفصول", "ملف واحد بحجم A4 يُقرأ على الجوال أو يُطبع"],inc_en:["93 pages with a color cover", "From setup and your first program to advanced topics", "Complete examples and exercises at chapter ends", "One A4 file to read on your phone or print"]},
  r:{p:2.49,img:"mirrors_cover",ar:"المرايا الثلاث (رواية، ١٦ فصلاً)",en:"The Three Mirrors (novel, 16 chapters)",
-    d_ar:"رواية نفسية غامضة: رهام مرمّمة مرايا ترث بيتًا مغلقًا بشرط غريب: أربعون يومًا لترميم ثلاث مرايا، وكل مرآة تكشف طبقة من ماضٍ دُفن. تُقرأ مباشرة داخل قارئ تيليجرام المحمي بعد تأكيد الشراء، دون تسليم ملف الرواية.",d_en:"A psychological mystery: Riham, a mirror restorer, inherits a sealed house on one strange condition: forty days to restore three mirrors, each revealing a layer of a buried past. Read directly in the protected Telegram reader after purchase; no novel file is delivered.",
-    inc_ar:["١٦ فصلاً (١٠٩ صفحات)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل قارئ تيليجرام المحمي دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (109 pages)","Color cover and a chapter index","Read directly in the protected Telegram reader; no novel file is delivered","Free sample: the first two chapters"]},
+    d_ar:"رواية نفسية غامضة: رهام مرمّمة مرايا ترث بيتًا مغلقًا بشرط غريب: أربعون يومًا لترميم ثلاث مرايا، وكل مرآة تكشف طبقة من ماضٍ دُفن. تُقرأ مباشرة داخل القارئ على الموقع بعد الدفع، دون تسليم ملف الرواية.",d_en:"A psychological mystery: Riham, a mirror restorer, inherits a sealed house on one strange condition: forty days to restore three mirrors, each revealing a layer of a buried past. Read directly in the on-site reader after purchase; no novel file is delivered.",
+    inc_ar:["١٦ فصلاً (١٠٩ صفحات)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل القارئ على الموقع دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (109 pages)","Color cover and a chapter index","Read directly in the on-site reader; no novel file is delivered","Free sample: the first two chapters"]},
  n:{p:2.49,img:"novel_cover",ar:"مدينة الأصداء (رواية، ١٦ فصلاً)",en:"Echo City (novel, 16 chapters)",
-    d_ar:"رواية خيالية: سدرة منظّفة أصداء تنصت إلى جدران مدينة رنين وتكتشف سرّ أمها. تُقرأ مباشرة داخل قارئ تيليجرام المحمي بعد تأكيد الشراء، دون تسليم ملف الرواية.",d_en:"A fantasy novel: Sidra, an echo cleaner, listens to the walls of the city of Rannin and uncovers her mother's secret. Read directly in the protected Telegram reader after purchase; no novel file is delivered.",
-    inc_ar:["١٦ فصلاً (حوالي ١٢٠ صفحة)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل قارئ تيليجرام المحمي دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (about 120 pages)","Color cover and a chapter index","Read directly in the protected Telegram reader; no novel file is delivered","Free sample: the first two chapters"]},
+    d_ar:"رواية خيالية: سدرة منظّفة أصداء تنصت إلى جدران مدينة رنين وتكتشف سرّ أمها. تُقرأ مباشرة داخل القارئ على الموقع بعد الدفع، دون تسليم ملف الرواية.",d_en:"A fantasy novel: Sidra, an echo cleaner, listens to the walls of the city of Rannin and uncovers her mother's secret. Read directly in the on-site reader after purchase; no novel file is delivered.",
+    inc_ar:["١٦ فصلاً (حوالي ١٢٠ صفحة)","غلاف ملوّن وفهرس للفصول","قراءة مباشرة داخل القارئ على الموقع دون تسليم ملف الرواية","عيّنة مجانية: الفصلان الأولان"],inc_en:["16 chapters (about 120 pages)","Color cover and a chapter index","Read directly in the on-site reader; no novel file is delivered","Free sample: the first two chapters"]},
  i:{p:5.99,img:"i_cover",ar:"الزخارف الإسلامية (٤٠ تصميماً)",en:"Islamic Patterns (40 designs)"},
  k:{p:3.49,img:"k_cover",ar:"ألوان الطبيعة للأطفال (٢٠ مشهداً)",en:"Nature Coloring Book for Kids (20 scenes)"},
  m:{p:2.49,img:"mandala_cover",ar:"مندالا هندسية (١٠)",en:"Geometric Mandalas (10)",
@@ -108,18 +108,18 @@ function calc(){
 }
 function text(c){
  var l=L(), onlyN=c.sel.length>0&&c.sel.every(function(k){return "nr".indexOf(k)>-1}), szAr=onlyN?"":"\nالحجم: "+sizeVal(), szEn=onlyN?"":"\nSize: "+sizeVal();
- var lines=c.sel.map(function(k){var label=P[k][l], reader="nr".indexOf(k)>-1;return "- "+label+" ("+P[k].p+" USD)"+(reader?(l==="ar"?" — قراءة مباشرة داخل قارئ تيليجرام":" — read directly in Telegram reader"):"")}).join("\n");
+ var lines=c.sel.map(function(k){var label=P[k][l], reader="nr".indexOf(k)>-1;return "- "+label+" ("+P[k].p+" USD)"+(reader?(l==="ar"?" — قراءة داخل الموقع":" — read on the site"):"")}).join("\n");
  if(!c.sel.length) lines=l==="ar"?"(اختر منتجاً من القائمة)":"(pick a product from the list)";
  return l==="ar"
-  ?"السلام عليكم، أريد شراء المنتجات الرقمية التالية:\n"+lines+szAr+"\nالمجموع: "+iq(c.total)+" دينار ("+c.total+" USD)\nالروايات تُقرأ مباشرة داخل قارئ تيليجرام، وبقية المنتجات تُسلّم رقمياً حسب وصفها."
-  :"Hello, I'd like to buy these digital products:\n"+lines+szEn+"\nTotal: "+c.total+" USD\nNovels are read directly in the Telegram reader; other products are delivered digitally as described.";
+  ?"ملخص طلبك:\n"+lines+szAr+"\nالمجموع: "+iq(c.total)+" دينار ("+c.total+" USD)\nالروايات تُقرأ داخل الموقع، وبقية المنتجات تُحمَّل من رابط طلبك."
+  :"Your order:\n"+lines+szEn+"\nTotal: "+c.total+" USD\nNovels are read on the site; other products are downloaded from your order link.";
 }
 function refresh(){
  saveCart();
  var c=calc(), t=text(c);
  totalEl.textContent=pt(c.total); var ti=document.getElementById("totaliqd"); ti.textContent=c.total?(L()==="ar"?"يعادل $"+c.total:"≈ "+iq(c.total)+" IQD"):""; msg.textContent=t;
  saveEl.textContent=c.saved?((L()==="ar"?"وفّرت ":"You save ")+"⁦"+pt(c.saved)+"⁩ — "+c.deal):"";
- var sk=sizeVal()==="A4 + Letter"?"both":sizeVal(); tg.href="https://t.me/SmartZaki_Bot?start=web"; tg.setAttribute("data-cart-size",sk);
+ var sk=sizeVal()==="A4 + Letter"?"both":sizeVal(); tg.setAttribute("data-cart-size",sk);
  [].forEach.call(document.querySelectorAll("[data-name]"),function(n){n.textContent=P[n.getAttribute("data-name")][L()]});
  bar.classList.toggle("on",c.sel.length>0);
  cartn.textContent=c.sel.length+(L()==="ar"?" في الطلب":" in order"); cartt.textContent=pt(c.total);
@@ -134,38 +134,15 @@ function go(){var any=document.querySelector("#items input:checked"),b=document.
  else document.getElementById("c_"+k).checked=true;
  refresh();go()})});
 boxes.forEach(function(b){b.addEventListener("change",refresh)});
-// A one-time, server-validated cart token bridges the website cart into Telegram.
-if(tg)tg.addEventListener("click",function(e){
- var c=calc(); if(!c.sel.length)return;
- if(!API)return; // no Worker configured: keep the plain Telegram link working
- if(WEBPAY){tg.href=API+"/buy?items="+encodeURIComponent(c.sel.join(","))+"&size="+encodeURIComponent(tg.getAttribute("data-cart-size")||"A4");return}
- e.preventDefault();
- tg.setAttribute("aria-busy","true");
- fetch(API+"/api/shop/cart/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:c.sel,size:tg.getAttribute("data-cart-size")||"A4"})})
- .then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw new Error(j.error||"cart_failed");return j})})
- .then(function(j){location.href="https://t.me/SmartZaki_Bot?start=cart_"+encodeURIComponent(j.token)})
- .catch(function(){
-  // Worker unreachable, not yet deployed or rate limited: never strand the customer; open the plain bot link instead.
-  st.textContent=L()==="ar"?"تعذّر نقل السلة تلقائياً، سنفتح البوت لتكمل الطلب من هناك.":"Could not transfer the cart automatically; opening the bot so you can continue there.";
-  location.href="https://t.me/SmartZaki_Bot?start=web"
- })
- .finally(function(){tg.removeAttribute("aria-busy")});
+// The order button opens the Worker's checkout page with the cart; payment and delivery both happen on the web.
+if(tg)tg.addEventListener("click",function(){
+ var c=calc(); if(!c.sel.length||!API)return;
+ tg.href=API+"/buy?items="+encodeURIComponent(c.sel.join(","))+"&size="+encodeURIComponent(tg.getAttribute("data-cart-size")||"A4");
 });
-// When the Worker says web checkout is on, the order button pays and delivers on the web instead of in the bot.
-var WEBPAY=false;
-function webPay(){WEBPAY=true;tg.removeAttribute("target");
- tg.innerHTML='<span data-l="ar">ادفع الآن واستلم من الموقع</span><span data-l="en">Pay now and get it on the web</span>'}
 // Keep the dual-currency display rate centrally controlled by D1, not duplicated in the page.
-if(API)fetch(API+"/api/shop/config",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("config");return r.json()}).then(function(j){if(j.ok&&j.webPay&&tg)webPay();
- if(j.ok&&Number.isFinite(Number(j.usdIqdRate))&&j.usdIqdRate>=100&&j.usdIqdRate<=100000){IQD_RATE=Number(j.usdIqdRate);refresh();}}).catch(function(){});
+if(API)fetch(API+"/api/shop/config",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("config");return r.json()}).then(function(j){if(j.ok&&Number.isFinite(Number(j.usdIqdRate))&&j.usdIqdRate>=100&&j.usdIqdRate<=100000){IQD_RATE=Number(j.usdIqdRate);refresh();}}).catch(function(){});
 
 [].forEach.call(document.querySelectorAll('input[name="size"]'),function(r){r.addEventListener("change",refresh)});
-document.getElementById("copy").addEventListener("click",function(){
- var t=text(calc());
- function ok(){st.textContent=L()==="ar"?"تم النسخ. ألصقها في محادثة تيليجرام.":"Copied. Paste it into the Telegram chat."}
- function fb(){var r=document.createRange();r.selectNodeContents(msg);var s=getSelection();s.removeAllRanges();s.addRange(r);st.textContent=L()==="ar"?"حدد النص أعلاه وانسخه.":"Select the text above and copy it."}
- try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
-});
 // lightbox
 var lb=document.getElementById("lb"), lbi=document.getElementById("lbi");
 document.addEventListener("click",function(e){
@@ -290,7 +267,7 @@ function rvBreak(ALL){
   return '<li><span class="rvs">'+stars(Math.round(a))+'</span> <b>'+a+'</b> <small>('+o.n+')</small> <span class="rvpn">'+sp(esc(P[k].ar),esc(P[k].en))+'</span></li>'}).join("")+'</ul></div>'}
 function renderReviews(){
  var sec=document.getElementById("reviews"),box=document.getElementById("rv");if(!sec||!box)return;sec.hidden=false;
- var note='<p class="rvnote">'+sp("يمكنك كتابة تقييمك عبر البوت، وتظهر الآراء هنا بعد المراجعة. شارة «مشترٍ موثّق» تعني أن صاحب الرأي اشترى المنتج فعلاً.","You can write a review through the bot, and reviews appear here after moderation. The “Verified buyer” badge means the reviewer actually bought the product.")+'</p><p class="rvnote"><a class="rvlink big" href="https://t.me/SmartZaki_Bot?start=review" target="_blank" rel="noopener">'+sp("اكتب تقييمك","Write a review")+'</a>'+'</p>';
+ var note='<p class="rvnote">'+sp("تظهر الآراء هنا بعد المراجعة. شارة «مشترٍ موثّق» تعني أن صاحب الرأي اشترى المنتج فعلاً.","Reviews appear here after moderation. The “Verified buyer” badge means the reviewer actually bought the product.")+'</p>'+(API?'':'<p class="rvnote"><a class="rvlink big" href="https://t.me/SmartZaki_Bot?start=review" target="_blank" rel="noopener">'+sp("اكتب تقييمك","Write a review")+'</a></p>');
  var rvx=document.getElementById("rvx");if(rvx&&API){rvx.hidden=false;buildForms();renderComments()}
  var ALL=allRt();
  if(!ALL.length){box.innerHTML=(API?"":'<p class="rvnote">'+sp("لا توجد تقييمات بعد.","No reviews yet.")+'</p>'+note);return}
