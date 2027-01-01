@@ -9,6 +9,7 @@ const DOWNLOAD_MS = 7 * 86400000, DOWNLOADS_PER_FILE = 5;
 const live = (env) => !!env.WAYL_API_KEY && env.WAYL_ENV === 'live';
 export const webCheckoutOpen = (env) => live(env) && ['preview', 'on'].includes(env.WAYL_WEB);
 export const webPayLinked = (env) => live(env) && env.WAYL_WEB === 'on';
+const SUPPORT = '<p>الدعم: انستغرام <a href="https://instagram.com/alhayalilibrary" rel="noopener"><bdi dir="ltr">@alhayalilibrary</bdi></a> أو واتساب باسم المستخدم <b><bdi dir="ltr">@UQ4U</bdi></b></p>';
 const mailOn = (env) => !!(env.BREVO_API_KEY && env.MAIL_FROM);
 
 const head = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' };
@@ -17,7 +18,7 @@ const page = (title, body, status = 200) => new Response(`<!doctype html><html l
 a{color:#e3b95c}.btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#e3b95c;color:#0b2b28;font:inherit;font-weight:700;border:0;border-radius:30px;padding:14px;margin:12px 0;text-decoration:none;cursor:pointer}
 label{display:block;padding:8px 0;border-bottom:1px solid #ffffff22}input[type=email]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #e3b95c;font:inherit}
 .book{position:relative}.book img{display:block;width:100%;border-radius:8px;background:#fff}.book span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform:rotate(-25deg);font-weight:700;color:#64748b;opacity:.35;font-size:22px;user-select:none;-webkit-touch-callout:none}
-nav{display:flex;justify-content:space-between;padding:12px 0}</style><body><h1>${esc(title)}</h1>${body}</body></html>`,
+nav{display:flex;justify-content:space-between;padding:12px 0}</style><body><h1>${esc(title)}</h1>${body}${SUPPORT}</body></html>`,
 { status, headers: { ...head, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'" } });
 const plain = (status, text) => page('مكتبة الحيالي', `<p>${esc(text)}</p>`, status);
 
