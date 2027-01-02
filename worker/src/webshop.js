@@ -10,7 +10,7 @@ const live = (env) => !!env.WAYL_API_KEY && env.WAYL_ENV === 'live';
 export const webCheckoutOpen = (env) => live(env) && ['preview', 'on'].includes(env.WAYL_WEB);
 export const webPayLinked = (env) => live(env) && env.WAYL_WEB === 'on';
 const SUPPORT = '<p>الدعم: انستغرام <a href="https://instagram.com/alhayalilibrary" rel="noopener"><bdi dir="ltr">@alhayalilibrary</bdi></a> أو واتساب باسم المستخدم <b><bdi dir="ltr">@UQ4U</bdi></b></p>';
-const SECTIONS = { novels: 'الروايات', coloring: 'دفاتر التلوين', programming: 'كتب البرمجة', planners: 'مخططات وقوالب' };
+const SECTIONS = { novels: 'الروايات', coloring: 'دفاتر التلوين', programming: 'كتب البرمجة', planners: 'التعليم والمخططات' };
 const mailOn = (env) => !!(env.BREVO_API_KEY && env.MAIL_FROM);
 
 const head = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' };

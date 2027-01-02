@@ -38,6 +38,10 @@ var P={
  e:{p:3.49,img:"learn_cover",ar:"كتاب التعلّم الممتع للأطفال (٤٤ صفحة)",en:"Fun Learning Book for Kids (44 pages)",
     d_ar:"الحروف العربية الثمانية والعشرون، الأعداد، الأشكال، وتتبّع الخطوط وشهادة إنجاز.",d_en:"All 28 Arabic letters, numbers, shapes, line tracing and a certificate.",
     inc_ar:["الحروف العربية الثمانية والعشرون، لكل حرف صفحة: أشكاله الأربعة، تتبّع الخط، وكلمة مع صورتها", "الأعداد من ١ إلى ١٠ مع العدّ والكتابة", "ثمانية أشكال هندسية للتتبّع والرسم", "صفحتان لخطوط التحضير للكتابة", "لوّن حسب الاسم، وعدّ واكتب (صفحتان)", "شهادة إنجاز وصفحة تعليمات للأهل"],inc_en:["All 28 Arabic letters, one page each: four forms, line tracing and an example word with a picture", "Numbers 1 to 10 with counting and writing", "Eight geometric shapes to trace and draw", "Two pre-writing line pages", "Color by name, and count and write (two pages)", "A certificate and a short guide for parents"]},
+ q:{p:2,img:"qatra_cover",ar:"رحلة قطرة (قصة مصورة، ١٢ صفحة)",en:"A Drop's Journey (illustrated story, 12 pages)",
+    d_ar:"قصة مصورة عن دورة الماء للأطفال من ٤ إلى ٧ سنوات. القصة باللغة العربية.",d_en:"An illustrated story about the water cycle for ages 4 to 7. The story is in Arabic.",
+    inc_ar:["نقطة وسمر: من البحر إلى السماء، ثم المطر والنهر والعودة إلى البحر","نص عربي مشكول ورسوم ملوّنة في كل صفحة","درس عن المحافظة على الماء وثلاثة أسئلة للطفل","ملف PDF بمقاس A4 وLetter"],
+    inc_en:["Nuqta and Samar: from the sea to the sky, then rain, the river and back to the sea","Fully vowelled Arabic text with color illustrations","A lesson about saving water and three questions for the child","PDF in A4 and US Letter"]},
  t:{p:2.49,img:"tracker_cover",ar:"متتبع الصلوات والعادات (٦ صفحات)",en:"Prayer and Habit Tracker (6 pages)",
     d_ar:"متابعة الصلوات، العادات، ختمة القرآن، عدّاد التسبيح وخطة أسبوعية.",d_en:"Prayer, habit and Quran khatma trackers, a dhikr counter and a weekly plan.",
     inc_ar:["متابعة الصلوات الشهرية: الخمس مع الوتر والضحى والأذكار والقرآن", "متابعة العادات: اثنتا عشرة عادة على مدى ٣١ يوماً", "متابعة ختمة القرآن: الأجزاء الثلاثون بثمانية أرباع لكل جزء", "عدّاد التسبيح: ٣٣ لكل ذكر", "خطة أسبوعية للعبادة والأعمال الصالحة", "صفحة يومية للصلاة والمهام والعادات والشكر"],inc_en:["Monthly prayer tracker: the five prayers plus Witr, Duha, Adhkar and Quran", "Habit tracker: twelve habits across 31 days", "Quran khatma tracker: 30 juz with 8 quarters each", "Dhikr counter: 33 for each phrase", "A weekly plan for worship and good deeds", "A daily page for prayer, tasks, habits and gratitude"]}
@@ -59,6 +63,7 @@ var X={
  p:{cat:["study"],tag_ar:"دراسة",tag_en:"Study"},
  c:{cat:["work"],tag_ar:"عمل",tag_en:"Work"},
  e:{cat:["kids"],tag_ar:"للأطفال",tag_en:"Kids"},
+ q:{cat:["kids"],tag_ar:"للأطفال",tag_en:"Kids"},
  t:{cat:["faith"],tag_ar:"إيمان وعادات",tag_en:"Faith and habits"},
  y:{cat:["code"],tag_ar:"برمجة",tag_en:"Code",th:["y1","y2","y3"],big:["big_y1","big_y2","big_y3"]},
  j:{cat:["code"],tag_ar:"برمجة",tag_en:"Code",th:["j1","j2","j3"],big:["big_j1","big_j2","big_j3"]},
@@ -77,7 +82,7 @@ function pp(u){return sp('<bdi dir="ltr">'+iq(u)+' د.ع</bdi>','<bdi dir="ltr">
 function pt(u){return L()==="ar"?iq(u)+" د.ع":"$"+u}
 var h="";
 var list=document.getElementById("items"); h="";
-["n","r","i","k","m","a","f","s","p","c","e","t","y","j","v","x"].forEach(function(k){
+["n","r","i","k","m","a","f","s","p","c","e","q","t","y","j","v","x"].forEach(function(k){
  h+='<label class="item"><input type="checkbox" value="'+k+'" id="c_'+k+'"><img alt="" loading="lazy" src="assets/'+P[k].img+'.jpg?v=4"><span class="n" data-name="'+k+'"></span><span class="p">'+pp(P[k].p)+'</span></label>'});
 list.innerHTML=h;
 var boxes=[].slice.call(list.querySelectorAll("input")), msg=document.getElementById("msg"),
@@ -160,8 +165,8 @@ function setLang(l){
 document.getElementById("lang").addEventListener("click",function(){setLang(L()==="ar"?"en":"ar")});
 
 /* ---------- collection explorer ---------- */
-var SLUG={"n": "echo-city-novel", "r": "three-mirrors-novel", "i": "islamic-patterns-coloring-book", "k": "nature-colors-kids-coloring-book", "m": "geometric-mandala-coloring-book", "a": "mosques-islamic-architecture-coloring-book", "f": "floral-patterns-coloring-book", "s": "geometric-stars-tiles-coloring-book", "p": "study-and-exam-planner", "c": "cv-templates-word", "e": "kids-fun-learning-book", "t": "prayer-and-habit-tracker", "y": "learn-python-arabic-book", "j": "learn-java-arabic-book", "v": "learn-javascript-arabic-book", "x": "learn-cpp-arabic-book"};
-var ORDER=["n","r","i","k","m","a","f","s","p","c","e","t","y","j","v","x"], CATS=[["all","الكل","All"],["novel","رواية","Novel"],["color","كتب تلوين","Coloring"],["kids","للأطفال","Kids"],["study","دراسة","Study"],["work","عمل","Work"],["faith","إيمان","Faith"],["code","برمجة","Code"],["saved","♥ المحفوظة","♥ Saved"]];
+var SLUG={"n": "echo-city-novel", "r": "three-mirrors-novel", "i": "islamic-patterns-coloring-book", "k": "nature-colors-kids-coloring-book", "m": "geometric-mandala-coloring-book", "a": "mosques-islamic-architecture-coloring-book", "f": "floral-patterns-coloring-book", "s": "geometric-stars-tiles-coloring-book", "p": "study-and-exam-planner", "c": "cv-templates-word", "e": "kids-fun-learning-book", "q": "drop-journey-story", "t": "prayer-and-habit-tracker", "y": "learn-python-arabic-book", "j": "learn-java-arabic-book", "v": "learn-javascript-arabic-book", "x": "learn-cpp-arabic-book"};
+var ORDER=["n","r","i","k","m","a","f","s","p","c","e","q","t","y","j","v","x"], CATS=[["all","الكل","All"],["novel","رواية","Novel"],["color","كتب تلوين","Coloring"],["kids","للأطفال","Kids"],["study","دراسة","Study"],["work","عمل","Work"],["faith","إيمان","Faith"],["code","برمجة","Code"],["saved","♥ المحفوظة","♥ Saved"]];
 var curK="p", curCat="all", curQ="", RV=[], RT=[], CM=[], SAVED=[];
 try{var _s=JSON.parse(localStorage.getItem("saved")||"[]");if(Array.isArray(_s))SAVED=_s.filter(function(k){return typeof k==="string"&&P[k]})}catch(e){}
 function persistSaved(){try{localStorage.setItem("saved",JSON.stringify(SAVED))}catch(e){}}
